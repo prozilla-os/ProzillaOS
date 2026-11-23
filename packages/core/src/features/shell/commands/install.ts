@@ -7,11 +7,13 @@ export const install = new Command()
 		purpose: "Install an app from a URL or npm package",
 		usage: "install [--export <name>] <npm-package | url>",
 		description: "Dynamically install an app from an npm package name (e.g. @scope/package) or a direct URL to an ES module that exports an App instance.",
-		options: {
-			"-e, --export <name>": "Name of the export that contains the App instance (default: checks `app` then `default`)",
-		},
 	})
-	.addOption({ short: "e", long: "export", isInput: true })
+	.addOption({
+		short: "e",
+		long: "export",
+		input: "name",
+		description: "Name of the export that contains the App instance (default: checks `app` then `default`)",
+	})
 	.setRequireArgs(true)
 	.setExecute(async function(args, { stdout, stderr, systemManager, inputs }) {
 		const target = args[0];

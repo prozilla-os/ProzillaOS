@@ -1,15 +1,185 @@
+import { randomFromArray } from "@prozilla-os/shared";
 import { MAX_WIDTH } from "../../../constants/shell.const";
 import { Command } from "../command";
 import { Shell } from "../shell";
 
-const COW = `
-        \\   ^__^
-         \\  (oo)\\_______
+const COWS: Record<string, string> = {
+	"default": `
+        $thoughts   ^__^
+         $thoughts  ($eyes)\\_______
             (__)\\       )\\/\\
-                ||----w |
-                ||     ||`;
+             $tongue ||----w |
+                ||     ||`,
+	"tux": `
+   $thoughts
+    $thoughts
+        .--.
+       |o_o |
+       |:_/ |
+      //   \\ \\
+     (|     | )
+    /'\\_   _/\`\\
+    \\___)=(___/`,
+	"alpaca": `
+          $thoughts   ‘^----^‘
+           $thoughts (◕(‘人‘)◕)
+              (  8    )        ô
+              (    8  )_______( )
+              ( 8      8        )
+              (_________________)
+                ||          ||
+               (||         (||`,
+	"dragon": `
+      $thoughts                    / \\  //\\
+       $thoughts    |\\___/|      /   \\//  \\\\
+            /0  0  \\__  /    //  | \\ \\    
+           /     /  \\/_/    //   |  \\  \\  
+           @_^_@'/   \\/_   //    |   \\   \\ 
+           //_^_/     \\/_ //     |    \\    \\
+        ( //) |        \\///      |     \\     \\
+      ( / /) _|_ /   )  //       |      \\     _\\
+    ( // /) '/,_ _ _/  ( ; -.    |    _ _\\.-~        .-~~~^-.
+  (( / / )) ,-{        _      \`-.|.-~-.           .~         \`.
+ (( // / ))  '/\\      /                 ~-. _ .-~      .-~^-.  \\
+ (( /// ))      \`.   {            }                   /      \\  \\
+  (( / ))     .----~-.\\        \\-'                 .~         \\  \`. \\^-.
+             ///.----..>        \\             _ -~             \`.  ^-\`  ^-_
+               ///-._ _ _ _ _ _ _}^ - - - - ~                     ~-- ,.-~
+                                                                  /.-~`,
+	"elephant": `
+ $thoughts     /\\  ___  /\\
+  $thoughts   // \\/   \\/ \\\\
+     ((    O O    ))
+      \\\\ /     \\ //
+       \\/  | |  \\/ 
+        |  | |  |  
+        |  | |  |  
+        |   o   |  
+        | |   | |  
+        |m|   |m|  `,
+	"kitty": `
+     $thoughts
+      $thoughts
+       ("\`-'  '-/") .___..--' ' "\`-._
+         \` *_ *  )    \`-.   (      ) .\`-.__. \`)
+         (_Y_.) ' ._   )   \`._\` ;  \`\` -. .-'
+      _.. \`--'_..-_/   /--' _ .' ,4
+   ( i l ),-''  ( l i),'  ( ( ! .-'    `,
+	"koala": `
+  $thoughts
+   $thoughts
+       ___  
+     {~._.~}
+      ( Y )
+     ()~*~()   
+     (_)-(_)   `,
+	"llama": `
+  $thoughts
+   $thoughts
+       (\\/)
+      (_o |
+       /  |
+       \\  \\______
+        \\        )o
+         /|----- |
+         \\|     /|`,
+	"moose": `
+  $thoughts
+   $thoughts   \\_\\_    _/_/
+    $thoughts      \\__/
+           ($eyes)\\_______
+           (__)\\       )\\/\\
+            $tongue ||----w |
+               ||     ||`,
+	"sheep": `
+  $thoughts
+   $thoughts
+       __     
+      U$eyesU\\.'@@@@@@\`.
+      \\__/(@@@@@@@@@@)
+           (@@@@@@@@)
+           \`YY~~~~YY'
+            ||    ||`,
+};
 
-function renderCowsay(text: string): string {
+export const cowsay = new Command()
+	.setManual({
+		purpose: "Show a cow saying something",
+		usage: "cowsay text",
+		description: "Show ASCII art of a cow saying something.",
+	})
+	.addOption({
+		short: "f",
+		input: "cowfile",
+		description: "Select an alternate cow picture",
+	})
+	.addOption({
+		short: "l",
+		long: "list",
+		description: "List defined cows",
+	})
+	.addOption({
+		short: "e",
+		long: "eyes",
+		input: "string",
+		description: "Define a custom eye appearance. Only the first two characters are used.",
+	})
+	.addOption({
+		short: "T",
+		long: "tongue",
+		input: "string",
+		description: "Define a custom tongue appearance. Only the first two characters are used.",
+	})
+	.addOption({
+		short: "r",
+		long: "random",
+	})
+	.addOption({
+		short: "b",
+		long: "borg",
+	})
+	.addOption({
+		short: "d",
+		long: "dead",
+	})
+	.addOption({
+		short: "g",
+		long: "greedy",
+	})
+	.addOption({
+		short: "p",
+		long: "paranoid",
+	})
+	.addOption({
+		short: "s",
+		long: "stoned",
+	})
+	.addOption({
+		short: "t",
+		long: "tired",
+	})
+	.addOption({
+		short: "w",
+		long: "wired",
+	})
+	.addOption({
+		short: "y",
+		long: "young",
+	})
+	.setExecute(async function(_args, { rawLine, stdout, stdin, options, inputs }) {
+		if (options.includes("l")) {
+			return await Shell.printLn(stdout, [
+				"Cow files:",
+				...Object.keys(COWS),
+			].join("\n"));
+		}
+
+		return await Shell.readInput(rawLine, stdin, async (text) => {
+			await Shell.printLn(stdout, renderCowsay(text, options, inputs));
+		});
+	});
+
+function renderCowsay(text: string, options: string[], inputs: Record<string, string>): string {
 	// Separate input value into lines
 	const segments = text.trim().split(/\s/);
 	const lines: string[] = [];
@@ -65,7 +235,7 @@ function renderCowsay(text: string): string {
 		addLine(currentLine);
 
 	// Turn lines into speech bubble
-	const speechBubble = [` ${"_".repeat(maxLineWidth + 2)} `];
+	const bubble = [` ${"_".repeat(maxLineWidth + 2)} `];
 	
 	for (let i = 0; i < lines.length; i++) {
 		let line = lines[i];
@@ -86,23 +256,59 @@ function renderCowsay(text: string): string {
 			line = `< ${line} >`;
 		}
 
-		speechBubble.push(line);
+		bubble.push(line);
 	}
 
-	speechBubble.push(` ${"-".repeat(maxLineWidth + 2)} `);
+	bubble.push(` ${"-".repeat(maxLineWidth + 2)} `);
 
-	return speechBubble.join("\n") + COW + "\n";
+	const cow = renderCow(options, inputs);
+	return bubble.join("\n") + cow + "\n";
 }
 
-export const cowsay = new Command()
-	.setRequireArgs(true)
-	.setManual({
-		purpose: "Show a cow saying something",
-		usage: "cowsay text",
-		description: "Show ASCII art of a cow saying something.",
-	})
-	.setExecute(async function(_args, { rawLine, stdout, stdin }) {
-		return await Shell.readInput(rawLine, stdin, async (text) => {
-			await Shell.printLn(stdout, renderCowsay(text));
-		});
-	});
+function renderCow(options: string[], inputs: Record<string, string>) {
+	if (options.includes("r")) {
+		inputs.f = randomFromArray(Object.keys(COWS));
+	}
+
+	// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+	let cow = COWS[inputs.f ?? "default"];
+	const symbols = {
+		eyes: "oo",
+		tongue: "  ",
+		thoughts: "\\",
+	};
+
+	if (inputs.e) {
+		symbols.eyes = inputs.e.slice(0, 2);
+	}
+
+	if (inputs.T) {
+		symbols.tongue = inputs.T.slice(0, 2);
+	}
+
+	if (options.includes("b")) {
+		symbols.eyes = "==";
+	} else if (options.includes("d")) {
+		symbols.eyes = "xx";
+		symbols.tongue = "U ";
+	} else if (options.includes("g")) {
+		symbols.eyes = "$$";
+	} else if (options.includes("p")) {
+		symbols.eyes = "..";
+	} else if (options.includes("s")) {
+		symbols.eyes = "**";
+		symbols.tongue = "U ";
+	} else if (options.includes("t")) {
+		symbols.eyes = "--";
+	} else if (options.includes("w")) {
+		symbols.eyes = "OO";
+	} else if (options.includes("y")) {
+		symbols.eyes = "..";
+	}
+
+	for (const [key, value] of Object.entries(symbols)) {
+		cow = cow.replaceAll(`$${key}`, value);
+	}
+
+	return cow.trimEnd();
+}

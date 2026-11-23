@@ -9,7 +9,12 @@ export const ls = new Command()
 		usage: "ls [options] [files]",
 		description: "List information about directories or files (the current directory by default).",
 	})
-	.setExecute(async function(this: Command, args, { workingDirectory, stdout, stderr }) {
+	.addOption({
+		short: "a",
+		long: "all",
+		description: "Do not ignore entries starting with .",
+	})
+	.setExecute(async function(this: Command, args, { workingDirectory, stdout, stderr, options }) {
 		let directory: VirtualFolder | null = workingDirectory;
 		if (args.length)
 			directory = workingDirectory.navigateToFolder(args[0]);
@@ -17,8 +22,9 @@ export const ls = new Command()
 		if (!directory)
 			return Shell.writeError(stderr, this.name, `Cannot access '${args[0]}': No such file or directory`);
 	
-		const folderNames = directory.subFolders.map((folder) => `${ANSI.fg.blue}${folder.id}${ANSI.reset}`);
-		const fileNames = directory.files.map((file) => file.id);
+		const showHidden = options.includes("a");
+		const folderNames = directory.getSubFolders(showHidden).map((folder) => `${ANSI.fg.blue}${folder.id}${ANSI.reset}`);
+		const fileNames = directory.getFiles(showHidden).map((file) => file.id);
 	
 		const contents = folderNames.concat(fileNames);
 	

@@ -178,20 +178,18 @@ export const sl = new Command()
 	.setManual({
 		purpose: "Show animations aimed to correct users who accidentally enter sl instead of ls. SL stands for Steam Locomotive.",
 		usage: "sl [-w <number>] [-s <speed>]",
-		options: {
-			"-w number": "Set the amount of wagons (defaults to 1)",
-			"-s speed": `Set the speed of the locomotive (Defaults to ${ANIMATION_SPEED})`,
-		},
 	})
 	.addOption({
 		short: "w",
 		long: "wagons",
-		isInput: true,
+		input: "int",
+		description: "Set the amount of wagons (defaults to 1)",
 	})
 	.addOption({
 		short: "s",
 		long: "speed",
-		isInput: true,
+		input: "float",
+		description: `Set the speed of the locomotive (Defaults to ${ANIMATION_SPEED})`,
 	})
 	.setExecute(function(this: Command, _args, { inputs, size, stderr, stdout, stdin }) {
 		let wagonCount = 1;

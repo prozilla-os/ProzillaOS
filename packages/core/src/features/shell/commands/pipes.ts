@@ -117,17 +117,31 @@ export const pipes = new Command()
 	.setManual({
 		purpose: "Displays animated colorful pipes",
 		usage: "pipes [-s <speed>] [-r <float>] [-m <int>] [-M <int>]",
-		options: {
-			"-s speed": `Speed of the animation (Defaults to ${ANIMATION_SPEED_DEFAULT})`,
-			"-r float": `Spawn rate of pipes (Defaults to ${SPAWN_RATE_DEFAULT})`,
-			"-m int": `Minimum life time in seconds (Defaults to ${MIN_DEATH_TIME_DEFAULT})`,
-			"-M int": `Maximum life time in seconds (Defaults to ${MAX_DEATH_TIME_DEFAULT})`,
-		},
 	})
-	.addOption({ short: "s", long: "speed", isInput: true })
-	.addOption({ short: "r", long: "rate", isInput: true })
-	.addOption({ short: "m", long: "min", isInput: true })
-	.addOption({ short: "M", long: "max", isInput: true })
+	.addOption({
+		short: "s",
+		long: "speed",
+		input: "float",
+		description: `Speed of the animation (Defaults to ${ANIMATION_SPEED_DEFAULT})`,
+	})
+	.addOption({
+		short: "r",
+		long: "rate",
+		input: "float",
+		description: `Spawn rate of pipes (Defaults to ${SPAWN_RATE_DEFAULT})`,
+	})
+	.addOption({
+		short: "m",
+		long: "min",
+		input: "int",
+		description: `Minimum life time in seconds (Defaults to ${MIN_DEATH_TIME_DEFAULT})`,
+	})
+	.addOption({
+		short: "M",
+		long: "max",
+		input: "int",
+		description: `Maximum life time in seconds (Defaults to ${MAX_DEATH_TIME_DEFAULT})`,
+	})
 	.setExecute(function(this: Command, _args, { size, stdin, stdout, inputs }) {
 		const animationDelay = 60 / parseOptionalInteger(inputs.s, ANIMATION_SPEED_DEFAULT);
 		const spawnRate = parseOptionalFloat(inputs.r, SPAWN_RATE_DEFAULT);

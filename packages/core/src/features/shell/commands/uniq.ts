@@ -7,17 +7,27 @@ export const uniq = new Command()
 		purpose: "Report or omit repeated lines",
 		usage: "uniq [OPTION]... [INPUT [OUTPUT]]",
 		description: "Filter adjacent matching lines from INPUT, writing to OUTPUT.",
-		options: {
-			"-c": "Prefix lines by the number of occurrences",
-			"-d": "Only print duplicate lines, one for each group",
-			"-u": "Only print unique lines",
-			"-i": "Ignore differences in case when comparing",
-		},
 	})
-	.addOption({ short: "c", long: "count" })
-	.addOption({ short: "d", long: "repeated" })
-	.addOption({ short: "u", long: "unique" })
-	.addOption({ short: "i", long: "ignore-case" })
+	.addOption({
+		short: "c",
+		long: "count",
+		description: "Prefix lines by the number of occurrences",
+	})
+	.addOption({
+		short: "d",
+		long: "repeated",
+		description: "Only print duplicate lines, one for each group",
+	})
+	.addOption({
+		short: "u",
+		long: "unique",
+		description: "Only print unique lines",
+	})
+	.addOption({
+		short: "i",
+		long: "ignore-case",
+		description: "Ignore differences in case when comparing",
+	})
 	.setExecute(async function(this: Command, args, { stdout, stderr, stdin, workingDirectory, options }) {
 		const processUniq = async (text: string) => {
 			if (!text.length) return;

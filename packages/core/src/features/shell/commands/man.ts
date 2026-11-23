@@ -13,13 +13,11 @@ export const man = new Command()
 			+ "man -k [options] regexp",
 		description: "Each page arguments given to man is normally the name of a command.\n"
 			+ "The manual page associated with this command is then found and displayed.",
-		options: {
-			"-k": "Search for manual page using regexp",
-		},
 	})
 	.addOption({
 		short: "k",
 		long: "apropos",
+		description: "Search for manual page using regexp",
 	})
 	.setExecute(async function(this: Command, args, { options, stdout, stderr }) {
 		// Search function
@@ -45,9 +43,6 @@ export const man = new Command()
 
 		const manual = command.manual;
 
-		if (!manual)
-			return Shell.writeError(stderr, this.name, `${commandName}: No manual found`);
-
 		const formatText = (text: string) => {
 			const lines = text.split("\n").map((line) => " ".repeat(MARGIN) + line);
 			return lines.join("\n");
@@ -55,48 +50,60 @@ export const man = new Command()
 
 		const sections = [["NAME"]];
 
-		if (manual.purpose) {
+		if (manual?.purpose) {
 			sections[0].push(formatText(`${command.name} - ${ANSI.decoration.dim}${Ansi.yellow(manual.purpose)}`));
 		} else {
 			sections[0].push(formatText(command.name));
 		}
 
-		if (manual.usage) {
+		if (manual?.usage) {
 			sections.push([
 				"SYNOPSIS",
 				formatText(manual.usage),
 			]);
 		}
 		
-		if (manual.description) {
+		if (manual?.description) {
 			sections.push([
 				"DESCRIPTION",
 				formatText(manual.description),
 			]);
 		}
 
-		if (manual.options) {
+		if (command.options.length) {
 			sections.push([
 				"OPTIONS",
-				formatText(Object.entries(manual.options).map(([key, value]) => {
-					let rawOptionSyntax = key.split(" ");
-					const shortOption = rawOptionSyntax[0].slice(1);
-					rawOptionSyntax = rawOptionSyntax.slice(1);
-
-					let optionSyntax = "-" + shortOption;
-					const option = command.options.find((option) => option.short == shortOption);
-					if (option !== undefined && option.long !== undefined) {
-						optionSyntax += ", --" + option.long;
+				formatText(command.options.map(({ short, long, input, description }) => {
+					const optionSyntax = [];
+					if (short) {
+						optionSyntax.push("-" + short);
+					}
+					if (long) {
+						optionSyntax.push("--" + long);
 					}
 
-					if (rawOptionSyntax.length) {
-						optionSyntax += " " + Ansi.dim(rawOptionSyntax.join(" "));
+					let option = optionSyntax.join(", ");
+					if (input) {
+						option += " " + Ansi.dim(input);
+					}
+					if (description) {
+						option += " " + Ansi.dim(Ansi.yellow(description));
 					}
 					
-					return `${optionSyntax} ${ANSI.decoration.dim}${Ansi.yellow(String(value))}`;
+					return option;
 				}).join("\n")),
 			]);
 		}
+
+		if (command.aliases.length) {
+			sections.push([
+				"ALIASES",
+				formatText(command.aliases.join("\n")),
+			]);
+		}
+
+		if (sections.length <= 2)
+			return Shell.writeError(stderr, this.name, `${commandName}: No manual found`);
 
 		const output = sections.map((section) => {
 			section[0] = Ansi.yellow(section[0]);

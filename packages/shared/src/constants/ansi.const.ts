@@ -47,6 +47,14 @@ export const ANSI = {
 	cursor: {
 		/** Changes the position of the cursor. */
 		position: (row: number, column: number) => `\x1b[${row};${column}H`,
+		/** Moves the cursor `count` columns to the left. */
+		back: (count: number) => count != 0 ? `\x1b[${count}D` : "",
+		/** Moves the cursor `count` columns to the right. */
+		forward: (count: number) => count != 0 ? `\x1b[${count}C` : "",
+		/** Moves the cursor `count` rows upwards. */
+		up: (count: number) => count != 0 ? `\x1b[${count}A` : "",
+		/** Moves the cursor `count` rows downwards. */
+		down: (count: number) => count != 0 ? `\x1b[${count}B` : "",
 		hide: "\u001b[?25l",
 		show: "\u001b[?25h",
 		save: "\u001b[s",

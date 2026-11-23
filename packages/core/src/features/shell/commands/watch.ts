@@ -9,20 +9,17 @@ export const watch = new Command()
 	.setManual({
 		purpose: "Execute a program periodically, showing output fullscreen",
 		usage: "watch [-n <seconds>] [-t] <command>",
-		options: {
-			"-n seconds": "Set the interval (defaults to 2)",
-			"-t": "Turn off the header showing the interval and command name",
-		},
 	})
 	.addOption({
 		long: "interval",
 		short: "n",
-		isInput: true,
+		input: "seconds",
+		description: "Set the interval (defaults to 2)",
 	})
 	.addOption({
 		long: "no-title",
 		short: "t",
-		isInput: false,
+		description: "Turn off the header showing the interval and command name",
 	})
 	.setExecute(async function(this: Command, args, { inputs, options, shell, stdout, stdin, stderr }) {
 		const intervalSeconds = parseOptionalFloat(inputs.n, 2);

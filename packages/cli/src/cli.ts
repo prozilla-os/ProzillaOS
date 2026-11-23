@@ -28,7 +28,8 @@ if (posh?.manual?.usage)
 
 program
 	.allowExcessArguments(true)
-	.option("-c", posh?.manual?.options?.["-c"])
+	.allowUnknownOption(true)
+	.option("-c", posh?.getOption("c")?.description)
 	.version(version, "-v, --version")
 	.action(async (options) => {
 		const shell = new HeadlessShell();

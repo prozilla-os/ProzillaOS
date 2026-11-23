@@ -23,20 +23,39 @@ const MAX_HEAT_DEFAULT = 255;
 export const afire = new Command()
 	.setManual({
 		purpose: "Display burning ASCII art flames",
-		usage: "afire [-s <speed>] [-i <float>] [-c <int>] [-d <int>] [-h <int>]",
-		options: {
-			"-s speed": `Speed of the animation (Defaults to ${ANIMATION_SPEED_DEFAULT})`,
-			"-i float": `Color intensity modifier (defaults to ${INTENSITY_DEFAULT})`,
-			"-c int": `Height cooling factor (defaults to ${COOLING_FACTOR_DEFAULT})`,
-			"-d int": `Heat dissipation rate (defaults to ${DISSIPATION_RATE_DEFAULT})`,
-			"-h int": `Maximum heat source (defaults to ${MAX_HEAT_DEFAULT})`,
-		},
+		usage: "afire [-s <float>] [-i <float>] [-c <int>] [-d <int>] [-h <int>]",
 	})
-	.addOption({ short: "s", long: "speed", isInput: true })
-	.addOption({ short: "i", long: "intensity", isInput: true })
-	.addOption({ short: "c", long: "cooling", isInput: true })
-	.addOption({ short: "d", long: "dissipation", isInput: true })
-	.addOption({ short: "h", long: "heat", isInput: true })
+	.addOption({
+		short: "s",
+		long: "speed",
+		input: "float",
+		description: `Speed of the animation (Defaults to ${ANIMATION_SPEED_DEFAULT})`,
+	})
+	.addOption({
+		short: "i",
+		long: "intensity",
+		input: "float",
+		description: `Color intensity modifier (defaults to ${INTENSITY_DEFAULT})`,
+	})
+	.addOption({
+		short: "c",
+		long: "cooling",
+		input: "int",
+		description: `Height cooling factor (defaults to ${COOLING_FACTOR_DEFAULT})`,
+	})
+	.addOption({
+		short: "d",
+		long: "dissipation",
+		input: "int",
+		description: `Heat dissipation rate (defaults to ${DISSIPATION_RATE_DEFAULT})`,
+	})
+	.addOption({
+		short: "h",
+		long: "heat",
+		input: "int",
+		description: `Maximum heat source (defaults to ${MAX_HEAT_DEFAULT})`,
+	})
+	.addAlias("aafire")
 	.setExecute(function(this: Command, _args, { size, stdin, stdout, inputs }) {
 		const animationDelay = 60 / parseOptionalInteger(inputs.s, ANIMATION_SPEED_DEFAULT);
 		const colorThreshold = 1 / parseOptionalFloat(inputs.i, INTENSITY_DEFAULT);

@@ -9,11 +9,13 @@ export const head = new Command()
 		purpose: "Output the first part of files",
 		usage: "head [OPTION]... [FILE]...",
 		description: "Print the first 10 lines of each FILE to standard output. With no FILE, or when FILE is -, read standard input.",
-		options: {
-			"-n NUM": "Print the first NUM lines instead of the first 10",
-		},
 	})
-	.addOption({ short: "n", long: "lines", isInput: true })
+	.addOption({
+		short: "n",
+		long: "lines",
+		input: "NUM",
+		description: "Print the first NUM lines instead of the first 10",
+	})
 	.setExecute(async function(this: Command, args, { workingDirectory, inputs, stdout, stderr, stdin }) {
 		const count = parseOptionalInteger(inputs.n, 10);
 

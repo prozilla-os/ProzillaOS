@@ -7,15 +7,22 @@ export const grep = new Command()
 		purpose: "Search for patterns in text",
 		usage: "grep [option...] pattern [file...]",
 		description: "Search for PATTERN in each FILE.",
-		options: {
-			"-i": "Ignore case distinctions",
-			"-v": "Invert match: select non-matching lines",
-			"-n": "Print line number with output lines",
-		},
 	})
-	.addOption({ short: "i", long: "ignore-case" })
-	.addOption({ short: "v", long: "invert-match" })
-	.addOption({ short: "n", long: "line-number" })
+	.addOption({
+		short: "i",
+		long: "ignore-case",
+		description: "Ignore case distinctions",
+	})
+	.addOption({
+		short: "v",
+		long: "invert-match",
+		description: "Invert match: select non-matching lines",
+	})
+	.addOption({
+		short: "n",
+		long: "line-number",
+		description: "Print line number with output lines",
+	})
 	.setExecute(async function(this: Command, args, { stdout, stderr, stdin, workingDirectory, options }) {
 		if (!args.length)
 			return Shell.writeError(stderr, this.name, "Pattern is required");

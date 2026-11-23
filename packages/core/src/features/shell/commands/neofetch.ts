@@ -9,6 +9,7 @@ export const neofetch = new Command()
 	.setManual({
 		purpose: "Fetch system information",
 	})
+	.addAlias("fastfetch")
 	.setExecute(async function(_arguments, { username, hostname, app, systemManager, settingsManager, stdout, size }) {
 		const leftColumn = ANSI_ASCII_LOGO.split("\n");
 		const rightColumnWidth = username.length + hostname.length + 1;

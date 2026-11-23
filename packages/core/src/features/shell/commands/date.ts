@@ -6,11 +6,12 @@ export const date = new Command()
 		purpose: "Display or set the date and time",
 		usage: "date [option] [+format]",
 		description: "Display the current time in the given FORMAT.",
-		options: {
-			"-u": "Display UTC (Coordinated Universal Time)",
-		},
 	})
-	.addOption({ short: "u", long: "utc" })
+	.addOption({
+		short: "u",
+		long: "utc",
+		description: "Display UTC (Coordinated Universal Time)",
+	})
 	.setExecute(async function(this: Command, args, { stdout, options }) {
 		const now = new Date();
 		const isUtc = options.includes("u");

@@ -9,11 +9,13 @@ export const tail = new Command()
 		purpose: "Output the last part of files",
 		usage: "tail [OPTION]... [FILE]...",
 		description: "Print the last 10 lines of each FILE to standard output. With no FILE, or when FILE is -, read standard input.",
-		options: {
-			"-n NUM": "Print the last NUM lines instead of the last 10",
-		},
 	})
-	.addOption({ short: "n", long: "lines", isInput: true })
+	.addOption({
+		short: "n",
+		long: "lines",
+		input: "NUM",
+		description: "Print the last NUM lines instead of the last 10",
+	})
 	.setExecute(async function(this: Command, args, { workingDirectory, inputs, stdout, stderr, stdin }) {
 		const count = parseOptionalInteger(inputs.n, 10);
 

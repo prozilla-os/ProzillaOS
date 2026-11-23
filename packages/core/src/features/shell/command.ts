@@ -4,12 +4,14 @@ import { ShellContext } from "./shell";
  * Represents a command-line flag or parameter.
  */
 export interface Option {
-	/** The full name of the option (e.g., `"all"` for `--all`). */
+	/** The full name of this option (e.g., `"all"` for `--all`). */
 	long?: string;
 	/** The single-character alias (e.g., `"a"` for `-a`). */
 	short?: string;
-	/** If true, the shell expects a value to follow this option (e.g., `--file <name>`). */
-	isInput: boolean;
+	/** If defined, the shell expects a value to follow this option (e.g., "name" for `--file <name>`). */
+	input?: string;
+	/** The description of this option. */
+	description?: string;
 }
 
 /**
@@ -22,8 +24,6 @@ export interface Manual {
 	usage?: string;
 	/** A detailed explanation of the command's behavior. */
 	description?: string;
-	/** A mapping of option names to their descriptions for the help output. */
-	options?: Record<string, string>;
 }
 
 export type CommandOutput = number | undefined | void;
@@ -86,16 +86,16 @@ export class Command {
 		return this;
 	}
 
-	setManual({ purpose, usage, description, options }: Manual): this {
-		this.manual = { purpose, usage, description, options };
+	setManual({ purpose, usage, description }: Manual): this {
+		this.manual = { purpose, usage, description };
 		return this;
 	}
 
 	/**
 	 * Registers a new option/flag for this command.
 	 */
-	addOption({ short, long, isInput = false }: Omit<Option, "isInput"> & Partial<Pick<Option, "isInput">>): this {
-		this.options.push({ short, long, isInput });
+	addOption(option: Option): this {
+		this.options.push(option);
 		return this;
 	}
 

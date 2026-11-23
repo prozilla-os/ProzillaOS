@@ -15,27 +15,25 @@ const RAINBOW = [
 export const lolcat = new Command()
 	.setManual({
 		purpose: "Display text with a rainbow effect",
-		usage: "lolcat [ -p spread ] [ -F freq ] [ -S seed ]",
-		options: {
-			"-p spread": "Rainbow spread (default: 3.0)",
-			"-F freq": "Rainbow frequency (default: 0.1)",
-			"-S seed": "Rainbow seed (default: 0)",
-		},
+		usage: "lolcat [ -p spread ] [ -F frequency ] [ -S seed ]",
 	})
 	.addOption({
 		short: "p",
 		long: "spread",
-		isInput: true,
+		input: "float",
+		description: "Rainbow spread (default: 3.0)",
 	})
 	.addOption({
 		short: "F",
-		long: "freq",
-		isInput: true,
+		long: "frequency",
+		input: "float",
+		description: "Rainbow frequency (default: 0.1)",
 	})
 	.addOption({
 		short: "S",
 		long: "seed",
-		isInput: true,
+		input: "float",
+		description: "Rainbow seed (default: 0)",
 	})
 	.setExecute(function(this: Command, _args, { timestamp, stdout, stdin, inputs }) {
 		const spread = parseOptionalFloat(inputs.p, 3.0);

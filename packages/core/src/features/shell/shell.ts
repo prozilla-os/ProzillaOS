@@ -485,7 +485,7 @@ export class Shell {
 	 * Clears the current input line and resets the history search offset.
 	 */
 	public clearLine() {
-		this.state.line = "";
+		this.setLine("");
 		this.state.historyOffset = 0;
 	}
 
@@ -499,11 +499,11 @@ export class Shell {
 
 		if (index === this.state.historyOffset) {
 			if (direction < 0)
-				this.state.line = "";
+				this.setLine("");
 			return;
 		}
 
-		this.state.line = index === 0 ? "" : inputHistory[inputHistory.length - index].input ?? "";
+		this.setLine(index === 0 ? "" : inputHistory[inputHistory.length - index].input ?? "");
 		this.state.historyOffset = index;
 	}
 

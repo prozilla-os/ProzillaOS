@@ -810,7 +810,7 @@ export class ShellParser {
 				const optionKey = option.short;
 				if (optionKey !== undefined && !options.includes(optionKey))
 					options.push(optionKey);
-				if (option.isInput) {
+				if (option.input) {
 					const index = commandArgs.indexOf(flag);
 					const value = commandArgs[index + 1];
 					inputs[option.short ?? option.long ?? ""] = value;

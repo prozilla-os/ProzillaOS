@@ -1,5 +1,5 @@
 import { AppsConfig, DesktopConfig, EXIT_CODE, HistoryFlags, MiscConfig, ModalsConfig, SettingsManager, Shell, Stream, SystemManager, SystemManagerParams, TaskbarConfig, TrackingConfig, Vector2, VirtualDriveConfig, VirtualRoot, WindowsConfig } from "@prozilla-os/core";
-import { ANSI, BASE_URL } from "@prozilla-os/shared";
+import { ANSI, BASE_URL, clamp } from "@prozilla-os/shared";
 import { emitKeypressEvents, Key } from "node:readline";
 import { subscribe } from "valtio/vanilla";
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
@@ -17,6 +17,8 @@ const KEY_MAP: Partial<Record<string, string>> = {
 	left: "ArrowLeft",
 	right: "ArrowRight",
 	escape: "Escape",
+	home: "Home",
+	end: "End",
 };
 
 class HeadlessSystemManager extends SystemManager {
@@ -68,6 +70,18 @@ function getTerminalSize() {
 }
 
 /**
+ * Moves the terminal cursor horizontally.
+ * @param columns - The number of columns to move to the right.
+ */
+function moveTerminalCursor(columns: number) {
+	if (columns < 0) {
+		process.stdout.write(ANSI.cursor.back(-columns));
+	} else if (columns > 0) {
+		process.stdout.write(ANSI.cursor.forward(columns));
+	}
+}
+
+/**
  * A headless Posh shell.
  * @example
  * const shell = new HeadlessShell();
@@ -80,6 +94,7 @@ export class HeadlessShell extends Shell {
 
 	#isInteractive = false;
 	#isCursorVisible = true;
+	#cursorIndex = 0;
 	#onExit = () => {};
 
 	constructor() {
@@ -196,12 +211,14 @@ export class HeadlessShell extends Shell {
 	 */
 	public async startInteractiveMode(): Promise<number> {
 		this.#onExit = () => {};
-		this.#isInteractive = true;
 
 		if (!process.stdin.isTTY) {
 			process.stderr.write("Interactive mode requires an interactive terminal.\n");
 			return EXIT_CODE.generalError;
 		}
+
+		this.#isInteractive = true;
+		this.#cursorIndex = this.state.line.length;
 
 		emitKeypressEvents(process.stdin);
 		process.stdin.setRawMode(true);
@@ -243,6 +260,10 @@ export class HeadlessShell extends Shell {
 
 				const inputLine = stream != null ? "" : prompt + line;
 				process.stdout.write((ttyBuffer ?? "") + inputLine);
+
+				const trailingCharacters = line.length - this.#cursorIndex;
+				if (stream == null && trailingCharacters > 0)
+					moveTerminalCursor(-trailingCharacters);
 			}
 
 			if (showCursor)
@@ -285,22 +306,43 @@ export class HeadlessShell extends Shell {
 	
 		if (this.state.stream == null) {
 			if (isControlPressed) {
-				if ((key === "c" && !this.#isInteractive || key === "d") && !shift) {
+				if (key === "d" && !shift && this.state.line.length == 0) {
 					return onExit();
 				}
 			} else {
-				if (name === "backspace") {
-					this.setLine((line) => line.slice(0, -1));
-					return;
+				const { line } = this.state;
+				const index = this.#cursorIndex;
+
+				switch (key) {
+					case "ArrowLeft":
+						this.setCursorIndex(index - 1);
+						return;
+					case "ArrowRight":
+						this.setCursorIndex(index + 1);
+						return;
+					case "Home":
+						this.setCursorIndex(0);
+						return;
+					case "End":
+						this.setCursorIndex(line.length);
+						return;
+					case "Backspace":
+						if (index > 0)
+							this.setLine(line.slice(0, index - 1) + line.slice(index), index - 1);
+						return;
+					case "Delete":
+						if (index < line.length)
+							this.setLine(line.slice(0, index) + line.slice(index + 1), index);
+						return;
 				}
-		
+
 				if (input?.length === 1 && key === input) {
-					this.setLine((line) => line + input);
+					this.setLine(line.slice(0, index) + input + line.slice(index), index + 1);
 					return;
 				}
 			}
 		}
-	
+
 		void this.handleKeyDown({
 			key,
 			ctrlKey: ctrl,
@@ -308,6 +350,11 @@ export class HeadlessShell extends Shell {
 			shiftKey: shift,
 			preventDefault: () => {},
 		});
+	}
+
+	public override setLine(value: string | ((prev: string) => string), cursorIndex?: number) {
+		super.setLine(value);
+		this.setCursorIndex(cursorIndex ?? this.state.line.length);
 	}
 
 	/**
@@ -341,5 +388,14 @@ export class HeadlessShell extends Shell {
 	private setTTYRawMode(rawMode: boolean) {
 		if (process.stdin.isTTY)
 			process.stdin.setRawMode(rawMode);
+	}
+
+	private setCursorIndex(index: number) {
+		const target = clamp(index, 0, this.state.line.length);
+
+		if (this.#isInteractive)
+			moveTerminalCursor(target - this.#cursorIndex);
+
+		this.#cursorIndex = target;
 	}
 }

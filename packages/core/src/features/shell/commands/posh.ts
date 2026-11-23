@@ -6,14 +6,13 @@ export const posh = new Command()
 		purpose: "ProzillaOS shell",
 		usage: "posh [options] [command_string | file]",
 		description: "Posh is a bash-like command interpreter that executes commands read from a string or from a file.",
-		options: {
-			"-c": "Execute the first argument as a command",
-		},
 	})
 	.addAlias("sh")
 	.addAlias("bash")
 	.addOption({
 		short: "c",
+		long: "command",
+		description: "Execute the first argument as a command",
 	})
 	.setRequireArgs(true)
 	.setExecute(async function(this: Command, args, { stdout, stderr, workingDirectory, shell, options }) {

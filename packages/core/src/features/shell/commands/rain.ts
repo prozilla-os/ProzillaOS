@@ -83,11 +83,13 @@ export const rain = new Command()
 	.setManual({
 		purpose: "Show an animated rain effect with splashes",
 		usage: "rain [-s <speed>]",
-		options: {
-			"-s speed": `Speed of the animation (Defaults to ${ANIMATION_SPEED})`,
-		},
 	})
-	.addOption({ short: "s", long: "speed", isInput: true })
+	.addOption({
+		short: "s",
+		long: "speed",
+		input: "float",
+		description: `Speed of the animation (Defaults to ${ANIMATION_SPEED})`,
+	})
 	.setExecute(function(this: Command, _arguments, { size, stdin, stdout, inputs }) {
 		const particles: RainParticle[] = [];
 		let screen = initializeScreen(size);
