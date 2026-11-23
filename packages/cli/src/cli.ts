@@ -39,7 +39,11 @@ program
 				return error("-c: Option requires an argument");
 			}
 
-			const input = program.args.map(HeadlessShell.quote).join(" ");
+			let args = program.args;
+			if (args.length > 1)
+				args = args.map(HeadlessShell.quote);
+
+			const input = args.join(" ");
 			exitCode = await shell.start(input);
 		} else if (program.args.length) {
 			const path = program.args[0];

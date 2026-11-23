@@ -159,9 +159,7 @@ export class HeadlessShell extends Shell {
 		const handleInput = (chunk: Buffer) => {
 			const text = chunk.toString();
 
-			if (isTTY && text === ANSI.input.ctrlC) {
-				this.interrupt();
-			} else if (isTTY && text === ANSI.input.ctrlD) {
+			if (isTTY && (text === ANSI.input.ctrlC || text === ANSI.input.ctrlD)) {
 				stdin.end();
 			} else {
 				void stdin.write(text);
@@ -287,7 +285,7 @@ export class HeadlessShell extends Shell {
 	
 		if (this.state.stream == null) {
 			if (isControlPressed) {
-				if ((key === "c" || key === "d") && !shift) {
+				if ((key === "c" && !this.#isInteractive || key === "d") && !shift) {
 					return onExit();
 				}
 			} else {
