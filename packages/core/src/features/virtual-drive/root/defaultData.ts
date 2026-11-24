@@ -165,7 +165,13 @@ export function loadDefaultData(systemManager: SystemManager, virtualRoot: Virtu
 			}
 
 			userFolder.createFile(".poshrc", undefined, (file) => {
-				file.setContent(WELCOME_MESSAGE.split("\n").map((line) => `echo "${line}"`).join("\n"));
+				file.setContent(`
+# Welcome message
+${WELCOME_MESSAGE.split("\n").map((line) => `echo "${line}"`).join("\n")}
+
+# Aliases
+alias la="ls -a"
+`);
 			});
 		});
 	});

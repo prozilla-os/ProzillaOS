@@ -1,7 +1,7 @@
 import { proxy, ref } from "valtio";
 import { Stream, StreamSignal } from "./streams/stream";
 import { ExecutableResolver } from "./executableResolver";
-import { ANSI, Ansi, clamp, getLongestCommonPrefix, Vector2 } from "@prozilla-os/shared";
+import { ANSI, Ansi, clamp, getLongestCommonPrefix, removeDuplicatesFromArray, Vector2 } from "@prozilla-os/shared";
 import { EXIT_CODE, HOSTNAME, USERNAME } from "../../constants/shell.const";
 import { App } from "../apps/app";
 import { VirtualFolder, VirtualRoot } from "../virtual-drive";
@@ -9,7 +9,7 @@ import { SettingsManager } from "../settings/settingsManager";
 import { SystemManager } from "../system/systemManager";
 import { ShellEnvironment } from "./shellEnvironment";
 import { ShellInterpreter } from "./shellInterpreter";
-import { CommandOutput } from "./command";
+import { CommandOutput, CommandContext } from "./command";
 import { KeyboardEvent } from "react";
 
 export enum HistoryFlags {
@@ -76,6 +76,8 @@ export interface ShellState {
 	isRawMode: boolean;
 	/** The position of the cursor in raw mode. */
 	cursorPosition: Vector2;
+	/** {@code true} if the shell has been killed. */
+	isExited: boolean;
 }
 
 /**
@@ -89,7 +91,7 @@ export interface ProcessIO {
 	/** The stream used to output error messages. */
 	stderr: Stream;
 	/** The environment the process may read from or write to. */
-	env: ShellEnvironment; 
+	env: ShellEnvironment;
 }
 
 /**
@@ -100,6 +102,10 @@ export interface Process extends ProcessIO {
 	commandName: string;
 	/** Array of string arguments passed to the command. */
 	args: string[];
+	/** {@code true} if this process is in any position inside of a pipeline except the first. */
+	isPiped: boolean;
+	/** {@code true} if this process runs in its own subshell. */
+	isIsolated: boolean;
 }
 
 /**
@@ -118,11 +124,6 @@ export interface ShellContext extends ProcessIO {
 	rawLine: string;
 	/** Array of parsed flags in their short form (e.g., ["l", "a"]). */
 	options: string[];
-	/**
-	 * Function to kill the shell session.
-	 * @see {@link Shell.kill}
-	 */
-	exit: () => void;
 	/** Map of option keys in their short form to their provided values. */
 	inputs: Record<string, string>;
 	/** Millisecond timestamp of when the command was started. */
@@ -136,6 +137,9 @@ export interface ShellContext extends ProcessIO {
 	readonly size: Vector2;
 	/** The scoped environment variables for this process. */
 	env: ShellEnvironment;
+	/** The scoped environment variables for the parent of this process. */
+	parentEnv: ShellEnvironment;
+	toCommandContext: (args: string[]) => CommandContext;
 }
 
 /**
@@ -151,6 +155,10 @@ export class Shell {
 	env: ShellEnvironment;
 	/** The logic handler for parsing and executing command strings. */
 	interpreter: ShellInterpreter;
+	#initializationTask: Promise<void> | null = null;
+	#hasStartedInitializing = false;
+
+	static readonly NAME = "posh";
 
 	static readonly MISSING_ARGS_ERROR = "requires at least 1 argument";
 	static readonly MISSING_OPTIONS_ERROR = "requires at least 1 option";
@@ -220,10 +228,10 @@ export class Shell {
 			[ShellEnvironment.HOME]: config.virtualRoot.navigateToFolder("~")?.absolutePath ?? "~",
 			[ShellEnvironment.WORKING_DIRECTORY]: workingDirectory.root ? "/" : workingDirectory.path,
 			[ShellEnvironment.PREVIOUS_WORKING_DIRECTORY]: workingDirectory.root ? "/" : workingDirectory.path,
-			[ShellEnvironment.SHELL]: "posh",
+			[ShellEnvironment.SHELL]: Shell.NAME,
 			...config.app ? { [ShellEnvironment.TERMINAL]: config.app.name } : {},
 			...config.env,
-		});
+		}, workingDirectory);
 
 		this.state = proxy<ShellState>({
 			history: [],
@@ -237,15 +245,35 @@ export class Shell {
 			env: this.env.store,
 			isRawMode: false,
 			cursorPosition: Vector2.ZERO,
+			isExited: false,
 		});
 
 		this.interpreter = new ShellInterpreter(this);
 		void this.init();
 	}
 
-	protected async init() {
-		await this.loadPoshrc();
-		await this.updatePrompt();
+	/**
+	 * Initializes this shell.
+	 */
+	public async init() {
+		if (this.#hasStartedInitializing)
+			return;
+
+		this.#hasStartedInitializing = true;
+
+		if (this.#initializationTask)
+			return await this.#initializationTask;
+
+		this.#initializationTask = (async () => {
+			await this.loadPoshrc();
+			if (this.env.isExiting) {
+				this.kill();
+				return;
+			}
+			await this.updatePrompt();
+
+			this.#initializationTask = null;
+		})();
 	}
 
 	public async loadPoshrc() {
@@ -258,10 +286,27 @@ export class Shell {
 		const { key, ctrlKey = false, metaKey = false, shiftKey = false } = event;
 		const isControlPressed = ctrlKey || metaKey;
 
-		if (isControlPressed && key === "c" && !shiftKey) {
-			event.preventDefault();
-			this.interrupt();
-			return;
+
+		if (isControlPressed && !shiftKey) {
+			if (key === "c") {
+				event.preventDefault();
+				this.interrupt();
+				return;
+			} else if (key === "d" && !this.state.isRawMode) {
+				if (this.state.stream) {
+					event.preventDefault();
+					this.state.stream.end();
+					return;
+				} else if (!this.state.line.length) {
+					event.preventDefault();
+					this.pushHistory({
+						displayText: this.state.prompt + "exit",
+						flags: HistoryFlags.None,
+					});
+					this.kill();
+					return;
+				}
+			}
 		}
 
 		if (this.state.stream) {
@@ -304,6 +349,7 @@ export class Shell {
 	 */
 	public terminate(signal: StreamSignal = "SIGTERM") {
 		if (signal === "SIGKILL") {
+			this.state.isExited = true;
 			this.config.exit();
 			return;
 		}
@@ -357,7 +403,7 @@ export class Shell {
 	 * Refreshes the prompt string based on the current user, hostname, and working directory.
 	 */
 	public async updatePrompt() {
-		const prompt = this.env.get(ShellEnvironment.PROMPT) ?? "\\u@\\h:\\w$ ";
+		const prompt = this.env.prompt ?? "\\u@\\h:\\w$ ";
 		this.state.prompt = await this.interpreter.evaluatePrompt(prompt, this.env);
 	}
 
@@ -430,8 +476,8 @@ export class Shell {
 	 * @param input - The command string to execute.
 	 * @returns The output and exit code of the command.
 	 */
-	public async generate(input: string) {
-		const stream = new Stream();
+	public async generate(input: string, io?: Partial<ProcessIO>) {
+		const stream = io?.stdout ?? new Stream();
 		let output = "";
 
 		const onData = (data: string) => {
@@ -448,7 +494,8 @@ export class Shell {
 			return { output, exitCode };
 		} finally {
 			stream.off(Stream.DATA_EVENT, onData);
-			stream.end();
+			if (stream !== io?.stdout)
+				stream.end();
 		}
 	}
 
@@ -461,6 +508,11 @@ export class Shell {
 		this.commitLine(input);
 		
 		const exitCode = await this.interpreter.execute(input);
+		if (this.env.isExiting) {
+			this.kill();
+			return exitCode;
+		}
+
 		await this.updatePrompt();
 		return exitCode;
 	}
@@ -511,16 +563,10 @@ export class Shell {
 	 * Changes the current working directory and updates `PWD`/`OLDPWD` environment variables.
 	 * @param directory - The virtual folder to switch to.
 	 */
-	public setWorkingDirectory(directory: VirtualFolder) {
-		const path = directory.root ? "/" : directory.path;
-		const previousPath = this.env.get(ShellEnvironment.WORKING_DIRECTORY);
-		
-		if (previousPath !== path) {
-			this.env.set(ShellEnvironment.PREVIOUS_WORKING_DIRECTORY, previousPath ?? path);
-			this.env.set(ShellEnvironment.WORKING_DIRECTORY, path);
-		}
-
-		this.state.workingDirectory = directory;
+	public setWorkingDirectory(directory: VirtualFolder, env = this.env) {
+		env.workingDirectory = directory;
+		if (env === this.env)
+			this.state.workingDirectory = directory;
 	}
 
 	/**
@@ -533,11 +579,12 @@ export class Shell {
 		const isFirstWord = words.length <= 1;
 
 		let completions: string[] = [];
-
 		if (isFirstWord && !lastWord.includes("/")) {
-			completions = ExecutableResolver.builtins
-				.filter((command) => command.name.startsWith(lastWord))
-				.map((command) => command.name);
+			const names = [
+				...ExecutableResolver.builtins.map((command) => command.name),
+				...this.env.aliases.keys(),
+			];
+			completions = removeDuplicatesFromArray(names).filter((name) => name.startsWith(lastWord));
 		}
 
 		if (!isFirstWord || lastWord.includes("/") || lastWord.startsWith(".")) {
@@ -675,6 +722,13 @@ export class Shell {
 		}
 
 		return exitCode;
+	}
+
+	/**
+	 * {@code true} if this shell is running in interactive mode.
+	 */
+	public get isInteractive() {
+		return true;
 	}
 
 	/**

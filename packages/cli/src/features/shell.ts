@@ -112,8 +112,6 @@ export class HeadlessShell extends Shell {
 				if (this.state.isUsingAltScreen)
 					process.stdout.write(ANSI.screen.exitAltBuffer);
 				this.setTTYRawMode(false);
-				if (this.isInteractive)
-					process.stdout.write(CLEAR_ROW);
 				this.#onExit();
 			},
 			sizeRef: {
@@ -227,7 +225,7 @@ export class HeadlessShell extends Shell {
 		let wasUsingAltScreen = false;
 
 		const render = () => {
-			const { history, isUsingAltScreen, isRawMode, cursorPosition, stream, ttyBuffer, prompt, line } = this.state;
+			const { history, isUsingAltScreen, isRawMode, cursorPosition, stream, ttyBuffer, prompt, line, isExited } = this.state;
 
 			const showCursor = isRawMode || !isUsingAltScreen && stream == null;
 
@@ -258,7 +256,7 @@ export class HeadlessShell extends Shell {
 					}
 				}
 
-				const inputLine = stream != null ? "" : prompt + line;
+				const inputLine = stream != null || isExited ? "" : prompt + line;
 				process.stdout.write((ttyBuffer ?? "") + inputLine);
 
 				const trailingCharacters = line.length - this.#cursorIndex;
@@ -270,13 +268,8 @@ export class HeadlessShell extends Shell {
 				this.setCursorVisible(true);
 		};
 
-		const handleExit = () => {
-			this.commitLine();
-			render();
-			this.kill();
-		};
 		const handleKeypress = (input: string | undefined, keypress: Key) => {
-			this.handleKeypress(input, keypress, handleExit);
+			this.handleKeypress(input, keypress);
 		};
 		process.stdin.on("keypress", handleKeypress);
 
@@ -285,15 +278,17 @@ export class HeadlessShell extends Shell {
 
 		return new Promise((resolve) => {
 			this.#onExit = () => {
+				if (!this.state.isUsingAltScreen)
+					render();
 				unsubscribe();
 				process.stdin.off("keypress", handleKeypress);
 				process.stdin.pause();
-				resolve(EXIT_CODE.success);
+				resolve(this.env.exitStatus ?? EXIT_CODE.success);
 			};
 		});
 	}
 
-	private handleKeypress(input: string | undefined, keypress: Key, onExit: () => void) {
+	private handleKeypress(input: string | undefined, keypress: Key) {
 		const { name, ctrl = false, meta = false, shift = false } = keypress;
 		const isControlPressed = ctrl || meta;
 	
@@ -304,42 +299,36 @@ export class HeadlessShell extends Shell {
 		if (!key.length)
 			return;
 	
-		if (this.state.stream == null) {
-			if (isControlPressed) {
-				if (key === "d" && !shift && this.state.line.length == 0) {
-					return onExit();
-				}
-			} else {
-				const { line } = this.state;
-				const index = this.#cursorIndex;
+		if (this.state.stream == null && !isControlPressed) {
+			const { line } = this.state;
+			const index = this.#cursorIndex;
 
-				switch (key) {
-					case "ArrowLeft":
-						this.setCursorIndex(index - 1);
-						return;
-					case "ArrowRight":
-						this.setCursorIndex(index + 1);
-						return;
-					case "Home":
-						this.setCursorIndex(0);
-						return;
-					case "End":
-						this.setCursorIndex(line.length);
-						return;
-					case "Backspace":
-						if (index > 0)
-							this.setLine(line.slice(0, index - 1) + line.slice(index), index - 1);
-						return;
-					case "Delete":
-						if (index < line.length)
-							this.setLine(line.slice(0, index) + line.slice(index + 1), index);
-						return;
-				}
-
-				if (input?.length === 1 && key === input) {
-					this.setLine(line.slice(0, index) + input + line.slice(index), index + 1);
+			switch (key) {
+				case "ArrowLeft":
+					this.setCursorIndex(index - 1);
 					return;
-				}
+				case "ArrowRight":
+					this.setCursorIndex(index + 1);
+					return;
+				case "Home":
+					this.setCursorIndex(0);
+					return;
+				case "End":
+					this.setCursorIndex(line.length);
+					return;
+				case "Backspace":
+					if (index > 0)
+						this.setLine(line.slice(0, index - 1) + line.slice(index), index - 1);
+					return;
+				case "Delete":
+					if (index < line.length)
+						this.setLine(line.slice(0, index) + line.slice(index + 1), index);
+					return;
+			}
+
+			if (input?.length === 1 && key === input) {
+				this.setLine(line.slice(0, index) + input + line.slice(index), index + 1);
+				return;
 			}
 		}
 
@@ -357,11 +346,7 @@ export class HeadlessShell extends Shell {
 		this.setCursorIndex(cursorIndex ?? this.state.line.length);
 	}
 
-	/**
-	 * Checks if this shell is running in interactive mode.
-	 * @returns `true` if this shell is running in interactive mode.
-	 */
-	public get isInteractive() {
+	public override get isInteractive() {
 		return this.#isInteractive;
 	}
 

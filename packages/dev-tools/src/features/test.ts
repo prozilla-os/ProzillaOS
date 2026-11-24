@@ -1,6 +1,7 @@
 import { Assertion, expect, TestAPI } from "vitest";
 import { inspectFunctionCall, InspectionOptions, Ansi, inspect, inspectFunction, InspectionPlugin } from "@prozilla-os/shared/logging";
 import { mergeDeep } from "@prozilla-os/shared/utils";
+import { MaybePromise } from "@prozilla-os/shared/types";
 
 const MATCH_ERROR = Symbol("matchError");
 const MATCH_ASSERTION = Symbol("matchAssertion");
@@ -26,7 +27,7 @@ export interface ErrorMatcher {
 export interface AssertionMatcher<R> {
     readonly [MATCH_ASSERTION]: true;
 	/** The assertion that defines the matching criteria for this test. */
-    readonly assert: (actual: Assertion<R>) => void;
+    readonly assert: (actual: Assertion<R>) => MaybePromise<void>;
 	/** The name of this assertion. */
 	readonly name?: string;
 }
@@ -40,7 +41,7 @@ export interface AssertionMatcher<R> {
  * @param R - The type of value the function being tested returns.
  * @see {@link CustomTestAPI.cases}
  */
-export type Matcher<R = undefined> = R | ErrorMatcher | AssertionMatcher<R>;
+export type Matcher<R = undefined> = NoInfer<Awaited<R>> | ErrorMatcher | AssertionMatcher<NoInfer<Awaited<R>>>;
 
 /**
  * Configuration options for the {@link CustomTestAPI}.
@@ -143,7 +144,7 @@ export interface CustomTestAPI {
 	 * @param name - The name of the assertion.
 	 * @see {@link CustomTestAPI.cases}
 	*/
-	assert: <R>(assert: (actual: Assertion<R>) => void, name?: string) => AssertionMatcher<R>;
+	assert: <R>(assert: (actual: Assertion<R>) => MaybePromise<void>, name?: string) => AssertionMatcher<R>;
 	/** Creates matching criteria for a test case that expects the actual value to be nullish (`null` or `undefined`). */
 	nullish: <R>() => AssertionMatcher<R>;
 	/** Creates matching criteria for a test case that expects the actual value to be [`falsy`](https://developer.mozilla.org/en-US/docs/Glossary/Falsy). */
@@ -229,26 +230,26 @@ export function extend<C = object>(test: TestAPI<C>, config: CustomTestConfig = 
 function testCases<C = object, A extends unknown[] = [], R = undefined>(test: TestAPI<C>, func: (...args: A) => R, cases: [A, Matcher<R>][], config: Readonly<CustomTestConfig>) {
 	return test.each(
 		cases.map(([args, expected]) => [
-			inspectFunctionCall(func, args, expected, config.format),
+			inspectFunctionCall<A, unknown>(func, args, expected, config.format),
 			args,
 			expected,
 		])
-	)("%s", (_title, args, expected) => {
-		testFunction(func, args, expected);
+	)("%s", async (_title, args, expected) => {
+		await testFunction(func, args, expected);
 	});
 }
 
 function testCase<C = object, A extends unknown[] = [], R = undefined>(test: TestAPI<C>, func: (...args: A) => R, args: A, expected: Matcher<R>, config: Readonly<CustomTestConfig>) {
-	return test(inspectFunctionCall(func, args, expected, config.format), () => {
-		testFunction(func, args, expected);
+	return test(inspectFunctionCall<A, unknown>(func, args, expected, config.format), async () => {
+		await testFunction(func, args, expected);
 	});
 }
 
-function testFunction<A extends unknown[] = [], R = undefined>(func: (...args: A) => R, args: A, matcher: Matcher<R>) {
+async function testFunction<A extends unknown[] = [], R = undefined>(func: (...args: A) => R, args: A, matcher: Matcher<R>) {
 	if (isErrorMatcher(matcher)) {
 		let caught: unknown;
 		try {
-			func(...args);
+			await func(...args);
 		} catch (e) {
 			caught = e;
 		}
@@ -256,10 +257,10 @@ function testFunction<A extends unknown[] = [], R = undefined>(func: (...args: A
 		if (matcher.message !== undefined)
 			expect((caught as Error).message).toMatch(matcher.message);
 	} else {
-		const actual = expect(func(...args));
+		const actual = expect(await func(...args));
 		if (isAssertionMatcher(matcher)) {
-			matcher.assert(actual);
-		} else if (matcher !== null && typeof matcher === "object") { // Object or array
+			await matcher.assert(actual);
+		} else if (typeof matcher === "object") { // Object or array
 			actual.toStrictEqual(matcher);
 		} else {
 			actual.toBe(matcher);
@@ -269,10 +270,10 @@ function testFunction<A extends unknown[] = [], R = undefined>(func: (...args: A
 
 const throws: CustomTestAPI["throws"] = (error, message) => ({ [MATCH_ERROR]: true, error, message });
 const assert: CustomTestAPI["assert"] = (assert, name) => ({ [MATCH_ASSERTION]: true, assert, name });
-const nullish: CustomTestAPI["falsy"] = () => assert((actual) => actual.toBeNullable(), "to be nullish");
-const nonNullish: CustomTestAPI["falsy"] = () => assert((actual) => actual.not.toBeNullable(), "to not be nullish");
+const nullish: CustomTestAPI["nullish"] = () => assert((actual) => actual.toBeNullable(), "to be nullish");
+const nonNullish: CustomTestAPI["not"]["nullish"] = () => assert((actual) => actual.not.toBeNullable(), "to not be nullish");
 const falsy: CustomTestAPI["falsy"] = () => assert((actual) => actual.toBeFalsy(), "to be falsy");
-const truthy: CustomTestAPI["falsy"] = () => assert((actual) => actual.toBeTruthy(), "to be truthy");
+const truthy: CustomTestAPI["truthy"] = () => assert((actual) => actual.toBeTruthy(), "to be truthy");
 
 function isErrorMatcher(value: unknown): value is ErrorMatcher {
 	return typeof value === "object" && value !== null && MATCH_ERROR in value;

@@ -29,9 +29,9 @@ describe("ShellParser", () => {
 			if (node.type === ShellAST.NodeType.If) {
 				expect(node.ifBranch.condition).toEqual({ type: ShellAST.NodeType.Command, args: [["true"]] });
 				expect(node.ifBranch.thenBranch).toHaveLength(1);
-				expect(node.ifBranch.thenBranch[0]).toEqual({ type: ShellAST.NodeType.Command, args: [["echo"], ["\"yes\""]] });
+				expect(node.ifBranch.thenBranch[0]).toEqual({ type: ShellAST.NodeType.Command, args: [["echo"], ["yes"]] });
 				expect(node.elseBranch).toHaveLength(1);
-				expect(node.elseBranch[0]).toEqual({ type: ShellAST.NodeType.Command, args: [["echo"], ["\"no\""]] });
+				expect(node.elseBranch[0]).toEqual({ type: ShellAST.NodeType.Command, args: [["echo"], ["no"]] });
 			} else {
 				throw new Error("Expected IfNode");
 			}
@@ -127,11 +127,14 @@ describe("ShellParser", () => {
 				.addOption({ short: "l", long: "list" });
 			
 			const args = ["-a", "--list", "file.txt"];
-			const { options } = ShellParser.parseOptions(command, args);
+			const result = command.parseOptions(args);
+			if (result.isError())
+				return expect(false);
+			const { options, remainingArgs } = result.value;
 
 			expect(options).toContain("a");
 			expect(options).toContain("l");
-			expect(args).toEqual(["file.txt"]);
+			expect(remainingArgs).toEqual(["file.txt"]);
 		});
 
 		it("should handle combined short flags (e.g., -la)", () => {
@@ -140,21 +143,27 @@ describe("ShellParser", () => {
 				.addOption({ short: "a", long: "all" });
 
 			const args = ["-la"];
-			const { options } = ShellParser.parseOptions(command, args);
+			const result = command.parseOptions(args);
+			if (result.isError())
+				return expect(false);
+			const { options } = result.value;
 
 			expect(options).toEqual(["l", "a"]);
 		});
 
 		it("should handle options that require input values", () => {
 			const command = new Command()
-				.addOption({ short: "f", long: "file", isInput: true });
+				.addOption({ short: "f", long: "file", input: "path" });
 
 			const args = ["-f", "config.json", "other"];
-			const { options, inputs } = ShellParser.parseOptions(command, args);
+			const result = command.parseOptions(args);
+			if (result.isError())
+				return expect(false);
+			const { options, inputs, remainingArgs } = result.value;
 
 			expect(options).toContain("f");
 			expect(inputs.f).toBe("config.json");
-			expect(args).toEqual(["other"]);
+			expect(remainingArgs).toEqual(["other"]);
 		});
 	});
 });

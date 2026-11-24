@@ -7,7 +7,7 @@ export const cd = new Command()
 		usage: "cd [PATH]",
 		description: "Change working directory to given path (the home directory by default).",
 	})
-	.setExecute(function(this: Command, args, { workingDirectory, shell, stderr }) {
+	.setExecute(function(this: Command, args, { workingDirectory, shell, stderr, parentEnv }) {
 		const path = args[0] ?? "~";
 		let destination = workingDirectory.navigate(path);
 	
@@ -22,5 +22,5 @@ export const cd = new Command()
 			}
 		}
 	
-		shell.setWorkingDirectory(destination);
+		shell.setWorkingDirectory(destination, parentEnv);
 	});

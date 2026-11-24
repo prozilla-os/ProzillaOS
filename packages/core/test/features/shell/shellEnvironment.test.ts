@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { ShellEnvironment } from "../../../src/features";
+import { ShellEnvironment, VirtualFolder } from "../../../src/features";
 
 describe("ShellEnvironment", () => {
 	let env: ShellEnvironment;
 
 	beforeEach(() => {
-		env = new ShellEnvironment({ USER: "prozilla", TEST: "123" });
+		env = new ShellEnvironment({ USER: "prozilla", TEST: "123" }, new VirtualFolder(""));
 	});
 
 	it("should get existing variables", () => {

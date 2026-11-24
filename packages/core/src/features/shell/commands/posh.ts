@@ -15,21 +15,32 @@ export const posh = new Command()
 		description: "Execute the first argument as a command",
 	})
 	.setRequireArgs(true)
-	.setExecute(async function(this: Command, args, { stdout, stderr, workingDirectory, shell, options }) {
+	.setStopAtOperand(true)
+	.setExecute(async function(this: Command, args, { stdin, stdout, stderr, workingDirectory, shell, options, parentEnv }) {
 		if (options.includes("c")) {
-			const command = args[0];
+			const [command, name = Shell.NAME, ...childArgs] = args;
 
 			if (!command)
 				return Shell.writeError(stderr, this.name, "-c: Option requires an argument");
 
-			return await shell.interpreter.execute(command, { stdout, stderr });
+			return await shell.interpreter.execute(command, {
+				stdin,
+				stdout,
+				stderr,
+				env: parentEnv.forkProcess(name, childArgs),
+			});
 		} else {
-			const path = args[0];
+			const [path, ...childArgs] = args;
 			const file = workingDirectory.navigateToFile(path);
 
 			if (!file)
-				return Shell.writeError(stderr, this.name, Shell.INVALID_PATH_ERROR);
+				return Shell.writeError(stderr, this.name, `${path}: ${Shell.INVALID_PATH_ERROR}`);
 
-			return await shell.interpreter.execute(file, { stdout, stderr });
+			return await shell.interpreter.execute(file, {
+				stdin,
+				stdout,
+				stderr,
+				env: parentEnv.forkProcess(path, childArgs),
+			});
 		}
 	});

@@ -1,6 +1,4 @@
 import { ShellAST } from ".";
-import { Command } from "./command";
-import { removeFromArray } from "@prozilla-os/shared";
 
 /**
  * A static utility class for parsing shell scripts into an Abstract Syntax Tree (AST).
@@ -19,17 +17,60 @@ export class ShellParser {
 	static readonly KEYWORD_DONE = "done";
 	static readonly KEYWORD_IN = "in";
 
+	private static readonly COMMAND_KEYWORDS = [
+		ShellParser.KEYWORD_IF,
+		ShellParser.KEYWORD_THEN,
+		ShellParser.KEYWORD_ELIF,
+		ShellParser.KEYWORD_ELSE,
+		ShellParser.KEYWORD_WHILE,
+		ShellParser.KEYWORD_DO,
+	];
+
 	static readonly ARITHMETIC_PREFIX_TOKEN = "((";
 	static readonly ARITHMETIC_SUFFIX_TOKEN = "))";
 
+	private static readonly ALIAS_TOKEN_REGEX = new RegExp([
+		String.raw`(?:\\.|'[^']*'|"(?:\\.|[^"\\])*"|\$\([^)]*\)|[^\s|&\\'"])+`,
+		String.raw`\|\||&&|\|`,
+		String.raw`\s+`,
+	].join("|"), "g");
+
 	/**
-	 * High-level method to transform a raw script string into a structured AST.
+	 * Transforms a raw script string into a structured AST.
 	 * @param script - The raw shell script string.
 	 * @returns An array of AST nodes representing the script execution flow.
 	 */
-	public static parseScript(script: string) {
-		const lines = this.tokenize(script, { splitOnWhitespace: false, handleComments: true });
+	public static parseScript(script: string, aliases?: Map<string, string>) {
+		let lines = this.tokenize(script, { splitOnWhitespace: false, handleComments: true });
+		if (aliases?.size) {
+			lines = lines.flatMap((line) => this.tokenize(this.expandAliases(line, aliases), { splitOnWhitespace: false }));
+		}
 		return this.parseStatements(lines, 0, []).nodes;
+	}
+
+	private static expandAliases(line: string, aliases: ReadonlyMap<string, string>, seen: ReadonlySet<string> = new Set()): string {
+		let atCommand = true;
+
+		return line.replace(this.ALIAS_TOKEN_REGEX, (token) => {
+			if (token.trim() === "")
+				return token;
+
+			if (token === "|" || token === "||" || token === "&&") {
+				atCommand = true;
+				return token;
+			}
+
+			if (!atCommand || this.COMMAND_KEYWORDS.includes(token))
+				return token;
+
+			atCommand = false;
+			const value = seen.has(token) ? undefined : aliases.get(token);
+			if (value === undefined)
+				return token;
+
+			atCommand = /\s$/.test(value);
+			return this.expandAliases(value, aliases, new Set([...seen, token]));
+		});
 	}
 
 	private static tokenizeLine(input: string): string[] {
@@ -64,6 +105,16 @@ export class ShellParser {
 				if (char === "\n") {
 					inComment = false;
 					flush();
+				}
+				continue;
+			}
+
+			if (char === "\\" && !inSingleQuote && i + 1 < input.length) {
+				if (input[i + 1] === "\n") {
+					i++;
+				} else {
+					current += char + input[i + 1];
+					i++;
 				}
 				continue;
 			}
@@ -498,6 +549,9 @@ export class ShellParser {
 		let depth = 0;
 
 		for (let i = input.length - 1; i >= 0; i--) {
+			if (this.isEscaped(input, i))
+				continue;
+
 			const char = input[i];
 		
 			if (char === "'" && !inDoubleQuote) {
@@ -522,6 +576,14 @@ export class ShellParser {
 			}
 		}
 		return null;
+	}
+
+	private static isEscaped(input: string, index: number) {
+		let backslashes = 0;
+		while (input[index - 1 - backslashes] === "\\") {
+			backslashes++;
+		}
+		return backslashes % 2 === 1;
 	}
 
 	/**
@@ -699,44 +761,58 @@ export class ShellParser {
 	 */
 	public static parseArgument(input: string): ShellAST.Argument {
 		const parts: ShellAST.Argument = [];
+		let text = "";
+		let inDoubleQuotes = false;
 		let i = 0;
+
+		const pushExpansion = (node: ShellAST.Argument[number], nextIndex: number) => {
+			if (text) {
+				parts.push(text);
+				text = "";
+			}
+
+			parts.push(node);
+			i = nextIndex;
+		};
 
 		while (i < input.length) {
 			const char = input[i];
+			const next = input.at(i + 1);
 
-			if (char === "$" && i + 1 < input.length) {
-				const nextChar = input[i + 1];
-
-				if (nextChar === "(") {
-					const { node, nextIndex } = input[i + 2] === "("
-						? this.parseArithmeticExpansion(input, i)
-						: this.parseCommandSubstitution(input, i);
-						
-					parts.push(node);
-					i = nextIndex;
-					continue;
+			if (char === "\\" && next !== undefined) {
+				if (!inDoubleQuotes || "$`\"\\".includes(next)) {
+					text += next;
+					i += 2;
+				} else {
+					text += char;
+					i++;
 				}
-
-				if (nextChar === "{" || /[a-zA-Z_0-9?#$!*@-]/.test(nextChar)) {
-					const { node, nextIndex } = this.parseParameterExpansion(input, i);
-					parts.push(node);
-					i = nextIndex;
-					continue;
-				}
+			} else if (char === "'" && !inDoubleQuotes) {
+				const end = input.indexOf("'", i + 1);
+				text += input.substring(i + 1, end === -1 ? undefined : end);
+				i = end === -1 ? input.length : end + 1;
+			} else if (char === "\"") {
+				inDoubleQuotes = !inDoubleQuotes;
+				i++;
+			} else if (char === "$" && next === "(") {
+				const { node, nextIndex } = input[i + 2] === "("
+					? this.parseArithmeticExpansion(input, i)
+					: this.parseCommandSubstitution(input, i);
+				pushExpansion(node, nextIndex);
+			} else if (char === "$" && next !== undefined && (next === "{" || /[a-zA-Z_0-9?#$!*@-]/.test(next))) {
+				const { node, nextIndex } = this.parseParameterExpansion(input, i);
+				pushExpansion(node, nextIndex);
 			} else if (char === "`") {
 				const { node, nextIndex } = this.parseCommandSubstitution(input, i);
-				parts.push(node);
-				i = nextIndex;
-				continue;
+				pushExpansion(node, nextIndex);
+			} else {
+				text += char;
+				i++;
 			}
-
-			let textEnd = input.indexOf("$", i + 1);
-			if (textEnd === -1)
-				textEnd = input.length;
-				
-			parts.push(input.substring(i, textEnd));
-			i = textEnd;
 		}
+
+		if (text)
+			parts.push(text);
 
 		return parts;
 	}
@@ -780,54 +856,5 @@ export class ShellParser {
 		}
 
 		return [input];
-	}
-
-	/**
-	 * Parses flags and options out of a mutable args array, returning the collected options and
-	 * input values. Flag args are removed from `commandArgs` in place as a side-effect.
-	 * @param command - The command used to validate and look up option definitions.
-	 * @param commandArgs - The mutable argument list to parse from. Modified in place.
-	 * @returns An object containing the parsed option keys and any input values keyed by the option's short name.
-	 */
-	public static parseOptions(command: Command, commandArgs: string[]) {
-		const options: string[] = [];
-		const inputs: Record<string, string> = {};
-
-		for (const flag of commandArgs.filter((arg) => arg.startsWith("-") && !arg.startsWith("\""))) {
-			const isLongFlag = flag.startsWith("--");
-			const keys = isLongFlag ? [flag.slice(2).toLowerCase()] : flag.slice(1).split("");
-
-			const unknownKeys: string[] = [];
-			let anyKnown = false;
-
-			for (const key of keys) {
-				const option = command.getOption(key);
-				if (!option || option.long === undefined && option.short === undefined) {
-					unknownKeys.push(key);
-					continue;
-				}
-				anyKnown = true;
-				const optionKey = option.short;
-				if (optionKey !== undefined && !options.includes(optionKey))
-					options.push(optionKey);
-				if (option.input) {
-					const index = commandArgs.indexOf(flag);
-					const value = commandArgs[index + 1];
-					inputs[option.short ?? option.long ?? ""] = value;
-					removeFromArray(value, commandArgs);
-				}
-			}
-
-			if (!anyKnown)
-				continue;
-
-			const index = commandArgs.indexOf(flag);
-			if (!unknownKeys.length)
-				removeFromArray(flag, commandArgs);
-			else
-				commandArgs[index] = (isLongFlag ? "--" : "-") + unknownKeys.join("");
-		}
-
-		return { options, inputs };
 	}
 }

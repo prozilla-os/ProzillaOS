@@ -60,7 +60,7 @@ export class ExecutableResolver {
 	 * @returns The first matching executable found in the PATH.
 	 */
 	private static resolveFromPathVariable(name: string, env: ShellEnvironment, workingDirectory: VirtualFolder): ExecutableResolutionResult {
-		return Result.nonNullOr(env.get("PATH"), this.NOT_FOUND_ERROR)
+		return Result.nonNullOr(env.path, this.NOT_FOUND_ERROR)
 			.next((pathString) => Result.any(
 				pathString.split(":"),
 				(directory) => this.resolvePath(`${directory}/${name}`, workingDirectory),

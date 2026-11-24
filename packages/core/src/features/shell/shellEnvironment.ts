@@ -1,5 +1,7 @@
 import { proxy } from "valtio";
-import { ShellAST } from ".";
+import { Shell, ShellAST } from ".";
+import { VirtualFolder } from "../virtual-drive";
+import { parseOptionalInteger } from "@prozilla-os/shared";
 
 /**
  * Manages environment variabels for {@link Shell}.
@@ -8,12 +10,16 @@ export class ShellEnvironment {
 	public store: Record<string, string> = {};
 	private parent: ShellEnvironment | null = null;
 	private exportedKeys: Set<string> = new Set();
+	#workingDirectory: VirtualFolder;
+	#exitStatus?: number;
+	#aliases = new Map<string, string>();
 
 	static readonly USER = "USER";
 	static readonly HOSTNAME = "HOSTNAME";
 	static readonly WORKING_DIRECTORY = "PWD";
 	static readonly PREVIOUS_WORKING_DIRECTORY = "OLDPWD";
 	static readonly HOME = "HOME";
+	static readonly PATH = "PATH";
 	static readonly PROMPT = "PS1";
 	static readonly SHELL = "SHELL";
 	static readonly TERMINAL = "TERMINAL";
@@ -32,12 +38,15 @@ export class ShellEnvironment {
 		"@",
 	];
 
-	constructor(initialVars: Record<string, string> = {}, parent: ShellEnvironment | null = null) {
+	static readonly PATH_SEPARATOR = ":";
+
+	constructor(initialVars: Record<string, string> = {}, workingDirectory: VirtualFolder, parent: ShellEnvironment | null = null) {
 		this.store = proxy({
 			[ShellEnvironment.EXIT_CODE]: "0",
 			[ShellEnvironment.PROCESS_ID]: Math.floor(Math.random() * 100000).toString(),
 			...initialVars,
 		});
+		this.#workingDirectory = workingDirectory;
 		this.parent = parent;
 		
 		Object.keys(this.store).forEach((key) => {
@@ -47,17 +56,56 @@ export class ShellEnvironment {
 		});
 	}
 
+
+	public get user(): string | undefined {
+		return this.get(ShellEnvironment.USER);
+	}
+
+	public set user(value: string) {
+		this.set(ShellEnvironment.USER, value);
+	}
+
+	public get hostname(): string | undefined {
+		return this.get(ShellEnvironment.HOSTNAME);
+	}
+
+	public set hostname(value: string) {
+		this.set(ShellEnvironment.HOSTNAME, value);
+	}
+
+	public get home(): string | undefined {
+		return this.get(ShellEnvironment.HOME);
+	}
+
+	public set home(value: string) {
+		this.set(ShellEnvironment.HOME, value);
+	}
+
+	public get path(): string | undefined {
+		return this.get(ShellEnvironment.PATH);
+	}
+
+	public set path(value: string) {
+		this.set(ShellEnvironment.PATH, value);
+	}
+
+	public get prompt(): string | undefined {
+		return this.get(ShellEnvironment.PROMPT);
+	}
+
+	public set prompt(value: string) {
+		this.set(ShellEnvironment.PROMPT, value);
+	}
+
 	public get(key: string): string | undefined {
 		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-		if (this.store[key] !== undefined)
-			return this.store[key];
-		return this.parent?.get(key);
+		return this.store[key] !== undefined ? this.store[key] : this.parent?.get(key);
 	}
 
 	public set(key: string, value: string, isExported: boolean = false) {
 		this.store[key] = value;
-		if (isExported && !ShellEnvironment.INTERNAL_VARS.includes(key))
-			this.exportedKeys.add(key);
+		if (isExported)
+			this.export(key);
 	}
 
 	/**
@@ -79,12 +127,12 @@ export class ShellEnvironment {
 		const currentValue = this.get(name);
 		const isUnsetOrNull = currentValue === undefined || currentValue === "";
 
-		if (!operator) return currentValue ?? "";
+		if (!operator)
+			return currentValue ?? "";
 
 		switch (operator) {
 			case "-":
-				if (isUnsetOrNull) return expandedArgument;
-				return currentValue;
+				return !isUnsetOrNull ? currentValue : expandedArgument;
 			case "=":
 				if (isUnsetOrNull) {
 					this.set(name, expandedArgument);
@@ -92,8 +140,7 @@ export class ShellEnvironment {
 				}
 				return currentValue;
 			case "+":
-				if (isUnsetOrNull) return "";
-				return expandedArgument;
+				return !isUnsetOrNull ? expandedArgument : "";
 			case "?":
 				if (isUnsetOrNull) {
 					const message = expandedArgument || "parameter null or not set";
@@ -120,27 +167,99 @@ export class ShellEnvironment {
 		return false;
 	}
 
+	public forkProcess(commandName: string, args: string[]) {
+		return new ShellEnvironment(this.exportedVariables, this.#workingDirectory)
+			.setCommandArguments(commandName, args);
+	}
+
+	public async withCommandArguments<T>(args: string[], callback: () => Promise<T>){
+		const commandName = this.name;
+		const count = parseOptionalInteger(this.get("#"), 0);
+		const previousArgs = Array.from({ length: count }, (_ignored, i) => this.get(String(i + 1)) ?? "");
+		
+		this.setCommandArguments(commandName, args);
+		try {
+			return await callback();
+		} finally {
+			this.setCommandArguments(commandName, previousArgs);
+		}
+	}
+
+	public get name() {
+		return this.get("0") ?? this.get(ShellEnvironment.SHELL) ?? Shell.NAME;
+	}
+
 	public setCommandArguments(commandName: string, args: string[]) {
+		const previousCount = parseOptionalInteger(this.get("#"), 0);
 		const joined = args.join(" ");
+
 		this.set("0", commandName);
 		this.set("#", args.length.toString());
 		this.set("*", joined);
 		this.set("@", joined);
+
 		args.forEach((arg, i) => this.set((i + 1).toString(), arg));
+		for (let i = args.length + 1; i <= previousCount; i++) {
+			this.set(i.toString(), "");
+		}
+
+		return this;
+	}
+
+	public get workingDirectory() {
+		return this.#workingDirectory;
+	}
+
+	public set workingDirectory(directory: VirtualFolder) {
+		const path = directory.root ? "/" : directory.path;
+		const previousPath = this.get(ShellEnvironment.WORKING_DIRECTORY);
+
+		if (previousPath !== path) {
+			this.set(ShellEnvironment.PREVIOUS_WORKING_DIRECTORY, previousPath ?? path);
+			this.set(ShellEnvironment.WORKING_DIRECTORY, path);
+		}
+
+		this.#workingDirectory = directory;
+	}
+
+	/**
+	 * Returns all folders in a colon-separated list of directories.
+	 * @param path - The colon-separated list of directories.
+	 * @returns All folders in the list.
+	 */
+	public getPathFolders(path: string | undefined = this.path): VirtualFolder[] {
+		if (path === undefined)
+			return [];
+
+		const folders: VirtualFolder[] = [];
+		for (const entry of path.split(ShellEnvironment.PATH_SEPARATOR)) {
+			const folder = this.#workingDirectory.navigateToFolder(entry === "" ? "." : entry);
+
+			if (folder && !folders.includes(folder))
+				folders.push(folder);
+		}
+
+		return folders;
 	}
 
 	/**
 	 * Returns only variables that are marked for export.
 	 */
 	public get exportedVariables(): Record<string, string> {
-		const parentVariables = this.parent?.exportedVariables ?? {};
-		const currentExported: Record<string, string> = {};
-		
-		this.exportedKeys.forEach((key) => {
-			currentExported[key] = this.store[key];
-		});
+		const result: Record<string, string> = {};
+		for (const key of this.exportedNames) {
+			const value = this.get(key);
+			if (value !== undefined)
+				result[key] = value;
+		}
+		return result;
+	}
 
-		return { ...parentVariables, ...currentExported };
+	public get exportedNames(): Set<string> {
+		return new Set([
+			...this.parent?.exportedNames ?? [],
+			...this.exportedKeys,
+		]);
 	}
 
 	/**
@@ -150,10 +269,45 @@ export class ShellEnvironment {
 		return { ...this.parent?.variables, ...this.store };
 	}
 
+	public get exitStatus() {
+		return this.#exitStatus;
+	}
+
+	public get isExiting() {
+		return this.#exitStatus !== undefined;
+	}
+
+	public requestExit(status: number) {
+		this.#exitStatus = (Math.trunc(status) % 256 + 256) % 256;
+		return this.#exitStatus;
+	}
+
+	public get aliases(): Map<string, string> {
+		return new Map([...this.parent?.aliases ?? [], ...this.#aliases]);
+	}
+
+	public getAlias(name: string): string | undefined {
+		return this.#aliases.get(name) ?? this.parent?.getAlias(name);
+	}
+
+	public setAlias(name: string, value: string) {
+		this.#aliases.set(name, value);
+	}
+
 	/**
-	 * Creates a child scope for subshells or command execution.
+	 * Creates a clone of this environment.
+	 */
+	public clone(): ShellEnvironment {
+		const clone = new ShellEnvironment(this.variables, this.#workingDirectory);
+		clone.exportedKeys = new Set(this.exportedNames);
+		clone.#aliases = new Map(this.aliases);
+		return clone;
+	}
+
+	/**
+	 * Creates a fork of this environment, for child processes.
 	 */
 	public fork() {
-		return new ShellEnvironment({}, this);
+		return new ShellEnvironment({}, this.#workingDirectory, this);
 	}
 }

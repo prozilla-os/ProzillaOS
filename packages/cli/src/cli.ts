@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { Ansi } from "@prozilla-os/shared/logging";
 import { version } from "../package.json";
 
-process.title = "posh";
+process.title = Shell.NAME;
 
 function error(message: string) {
 	process.stderr.write(Ansi.red(`posh: ${message}\n`));
@@ -20,7 +20,7 @@ if (!posh)
 	error("Failed to resolve executable");
 
 const program = new Command();
-program.name("posh");
+program.name(Shell.NAME);
 if (posh?.manual?.description)
 	program.description(posh.manual.description);
 if (posh?.manual?.usage)

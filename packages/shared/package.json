@@ -25,6 +25,10 @@
 			"types": "./dist/utils.d.ts",
 			"default": "./dist/utils.js"
 		},
+		"./types": {
+			"types": "./dist/types.d.ts",
+			"default": "./dist/types.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"scripts": {

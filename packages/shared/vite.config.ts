@@ -20,6 +20,7 @@ export default defineConfig({
 				main: resolve(__dirname, "src/main.ts"),
 				logging: resolve(__dirname, "src/features/logging/index.ts"),
 				utils: resolve(__dirname, "src/features/_utils/index.ts"),
+				types: resolve(__dirname, "src/types/index.ts"),
 			},
 			formats: ["es"],
 		},

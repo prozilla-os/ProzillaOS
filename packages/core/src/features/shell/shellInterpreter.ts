@@ -1,13 +1,13 @@
 import { ref } from "valtio";
 import { EXIT_CODE, HOSTNAME, USERNAME } from "../../constants";
 import { VirtualFile } from "../virtual-drive";
-import { Process, ProcessIO, Shell } from "./shell";
+import { Process, ProcessIO, Shell, ShellContext } from "./shell";
 import { Stream, StreamSignal } from "./streams/stream";
 import { ShellParser } from "./shellParser";
 import { ArithmeticParser } from "./arithmetic/arithmeticParser";
 import { ShellEnvironment } from "./shellEnvironment";
 import { ExecutableResolver } from "./executableResolver";
-import { FileInputStream, FileOutputStream, ShellAST } from ".";
+import { Command, CommandContext, FileInputStream, FileOutputStream, ShellAST } from ".";
 import { Result } from "@prozilla-os/shared";
 
 /**
@@ -19,15 +19,15 @@ export class ShellInterpreter {
 	pipeline: Process[] = [];
 
 	private static readonly PROMPT_ESCAPES: Record<string, (env: ShellEnvironment) => string> = {
-		"u": (env) => env.get(ShellEnvironment.USER) ?? USERNAME,
-		"h": (env) => env.get(ShellEnvironment.HOSTNAME) ?? HOSTNAME,
+		"u": (env) => env.user ?? USERNAME,
+		"h": (env) => env.hostname ?? HOSTNAME,
 		"w": (env) => {
 			const path = env.get(ShellEnvironment.WORKING_DIRECTORY) ?? "/";
-			const home = env.get(ShellEnvironment.HOME) ?? "~";
+			const home = env.home ?? "~";
 			return path.startsWith(home) ? path.replace(home, "~") : path;
 		},
 		"W": (env) => (env.get(ShellEnvironment.WORKING_DIRECTORY) ?? "/").split("/").pop() || "/",
-		"$": (env) => env.get(ShellEnvironment.USER) === "root" ? "#" : "$",
+		"$": (env) => env.user === "root" ? "#" : "$",
 		"n": () => "\n",
 	};
 
@@ -54,6 +54,8 @@ export class ShellInterpreter {
 	 * @returns The exit code of the last command executed in the script.
 	 */
 	public async execute(input: string | VirtualFile, io?: Partial<ProcessIO>) {
+		await this.shell.init();
+
 		if (input instanceof VirtualFile) {
 			const content = await input.read();
 			if (!content)
@@ -62,9 +64,8 @@ export class ShellInterpreter {
 			input = content;
 		}
 
-		const block = ShellParser.parseScript(input);
-
 		const env = io?.env ?? this.shell.env;
+		const block = ShellParser.parseScript(input, env.aliases);
 		return await this.executeBlock(block, { ...io, env });
 	}
 
@@ -72,11 +73,12 @@ export class ShellInterpreter {
 	 * Executes a block of nodes, passing along stream overrides.
 	 */
 	private async executeBlock(block: ShellAST.Block, io?: Partial<ProcessIO>) {
+		const env = io?.env ?? this.shell.env;
 		let exitCode: number = EXIT_CODE.success;
 		for (const node of block) {
 			exitCode = await this.executeNode(node, io);
 
-			if (exitCode === EXIT_CODE.interrupted)
+			if (exitCode === EXIT_CODE.interrupted || env.isExiting)
 				break;
 		}
 		return exitCode;
@@ -127,6 +129,10 @@ export class ShellInterpreter {
 
 	private async executeLogicalNode(node: ShellAST.LogicalNode, io?: Partial<ProcessIO>): Promise<number> {
 		let exitCode = await this.executeNode(node.left, io);
+		const env = io?.env ?? this.shell.env;
+		if (env.isExiting)
+			return exitCode;
+
 		const isAndSuccess = node.operator === "&&" && exitCode === EXIT_CODE.success;
 		const isOrFailure = node.operator === "||" && exitCode !== EXIT_CODE.success;
 
@@ -144,6 +150,9 @@ export class ShellInterpreter {
 
 	private async executeIfNode(node: ShellAST.IfNode, io?: Partial<ProcessIO>): Promise<number> {
 		const conditionCode = await this.executeNode(node.ifBranch.condition, io);
+		const env = io?.env ?? this.shell.env;
+		if (env.isExiting)
+			return conditionCode;
 
 		if (conditionCode === EXIT_CODE.success) {
 			return await this.executeBlock(node.ifBranch.thenBranch, io);
@@ -151,6 +160,9 @@ export class ShellInterpreter {
 
 		for (const elif of node.elifBranches) {
 			if (await this.executeNode(elif.condition, io) === EXIT_CODE.success) {
+				// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+				if (env.isExiting)
+					return conditionCode;
 				return await this.executeBlock(elif.thenBranch, io);
 			}
 		}
@@ -164,7 +176,9 @@ export class ShellInterpreter {
 
 	private async executeWhileNode(node: ShellAST.WhileNode, io?: Partial<ProcessIO>): Promise<number> {
 		let exitCode: number = EXIT_CODE.success;
-		while (exitCode !== EXIT_CODE.interrupted && (exitCode = await this.executeNode(node.condition, io)) === EXIT_CODE.success) {
+		const env = io?.env ?? this.shell.env;
+		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+		while (!env.isExiting && exitCode !== EXIT_CODE.interrupted && (exitCode = await this.executeNode(node.condition, io)) === EXIT_CODE.success && !env.isExiting) {
 			exitCode = await this.executeBlock(node.body, io);
 		}
 		return exitCode;
@@ -182,7 +196,7 @@ export class ShellInterpreter {
 		for (const item of items) {
 			env.set(node.variableName, item);
 			exitCode = await this.executeBlock(node.body, io);
-			if (exitCode === EXIT_CODE.interrupted)
+			if (exitCode === EXIT_CODE.interrupted || env.isExiting)
 				break;
 		}
 		return exitCode;
@@ -192,7 +206,7 @@ export class ShellInterpreter {
 		let exitCode = this.evaluateArithmetic(node.setup, env);
 		while (this.evaluateArithmetic(node.condition, env) === EXIT_CODE.success) {
 			exitCode = await this.executeBlock(node.body, io);
-			if (exitCode === EXIT_CODE.interrupted)
+			if (exitCode === EXIT_CODE.interrupted || env.isExiting)
 				break;
 			exitCode = this.evaluateArithmetic(node.step, env);
 		}
@@ -259,11 +273,24 @@ export class ShellInterpreter {
 
 	private async createPipeline(nodes: ShellAST.ExecutableNode[], env: ShellEnvironment): Promise<Process[]> {
 		const processes: Process[] = [];
+		const isIsolated = nodes.length > 1;
+
 		for (const node of nodes) {
-			const process: Process = { stdin: new Stream(), stdout: new Stream(), stderr: new Stream(), commandName: "", args: [], env };
+			const processEnv = isIsolated ? env.clone() : env;
+			const process: Process = {
+				stdin: new Stream(),
+				stdout: new Stream(),
+				stderr: new Stream(),
+				commandName: "",
+				args: [],
+				env: processEnv,
+				isPiped: processes.length > 0,
+				isIsolated,
+			};
+
 			if (node.type === ShellAST.NodeType.Command) {
 				for (const argumentParts of node.args) {
-					process.args.push(await this.evaluateArgument(argumentParts, env));
+					process.args.push(await this.evaluateArgument(argumentParts, processEnv));
 				}
 				process.commandName = process.args[0] ?? "";
 				if (process.commandName === Shell.SUDO_COMMAND && process.args.length > 1)
@@ -273,6 +300,7 @@ export class ShellInterpreter {
 			}
 			processes.push(process);
 		}
+
 		return processes;
 	}
 
@@ -321,7 +349,7 @@ export class ShellInterpreter {
 					break;
 			}
 		}
-		return this.removeQuotes(result);
+		return result;
 	}
 
 	private async captureCommandOutput(block: ShellAST.Block, env: ShellEnvironment): Promise<string> {
@@ -330,25 +358,9 @@ export class ShellInterpreter {
 		outputStream.on(Stream.DATA_EVENT, (data: string) => {
 			output += data;
 		});
-		await this.executeBlock(block, { stdout: outputStream, env });
+		await this.executeBlock(block, { stdout: outputStream, env: env.clone() });
 		outputStream.end();
 		return output.trim();
-	}
-
-	private removeQuotes(input: string): string {
-		let result = "";
-		let inSingle = false;
-		let inDouble = false;
-		for (const char of input) {
-			if (char === "'" && !inDouble) {
-				inSingle = !inSingle;
-			} else if (char === "\"" && !inSingle) {
-				inDouble = !inDouble;
-			} else {
-				result += char;
-			}
-		}
-		return result;
 	}
 
 	/**
@@ -368,11 +380,11 @@ export class ShellInterpreter {
 			});
 	}
 
-	private async executeRedirections(redirections: ShellAST.RedirectionNode[], io: ProcessIO) {
+	private async executeRedirections(redirections: ShellAST.RedirectionNode[], io: ProcessIO, parentEnv: ShellEnvironment) {
 		const streamMap: Record<number, Stream> = { 0: io.stdin, 1: io.stdout, 2: io.stderr };
 
 		for (const redirection of redirections) {
-			const targetPath = await this.evaluateArgument(redirection.target, io.env);
+			const targetPath = await this.evaluateArgument(redirection.target, parentEnv);
 			const descriptor = redirection.fileDescriptor;
 
 			if (redirection.operator === ">&" || redirection.operator === "<&") {
@@ -387,7 +399,7 @@ export class ShellInterpreter {
 			}
 
 			const isOutput = redirection.operator === ">" || redirection.operator === ">>";
-			const target = this.shell.state.workingDirectory.navigate(targetPath, isOutput);
+			const target = parentEnv.workingDirectory.navigate(targetPath, isOutput);
 
 			if (!target || !target.isFile())
 				continue;
@@ -420,7 +432,7 @@ export class ShellInterpreter {
 	 * @returns The resulting exit code from the command execution.
 	 */
 	private async spawn(process: Process, redirections: ShellAST.RedirectionNode[] = []): Promise<number> {
-		const { stdin, stdout, stderr, commandName, args, env: parentEnv } = process;
+		const { stdin, stdout, stderr, commandName, args, env: parentEnv, isPiped } = process;
 		const io: ProcessIO = { stdin, stdout, stderr, env: parentEnv };
 		
 		const timestamp = Date.now();
@@ -429,39 +441,45 @@ export class ShellInterpreter {
 			if (!args.length)
 				return EXIT_CODE.generalError;
 
-			const result = await ExecutableResolver.resolve(commandName, parentEnv, this.shell.state.workingDirectory);
+			const result = await ExecutableResolver.resolve(commandName, parentEnv, parentEnv.workingDirectory);
 			if (result.isError())
 				return Shell.writeError(stderr, commandName, result.error, EXIT_CODE.commandNotFound);
 
 			const commandArgs = args.slice(1);
-			io.env = parentEnv.fork();
-			io.env.setCommandArguments(commandName, commandArgs);
 
-			await this.executeRedirections(redirections, io);
+			const isFile = result.value instanceof VirtualFile;
+			io.env = isFile
+				? parentEnv.forkProcess(commandName, commandArgs)
+				: parentEnv.fork().setCommandArguments(commandName, commandArgs);
 
-			if (result.value instanceof VirtualFile)
+			await this.executeRedirections(redirections, io, parentEnv);
+
+			if (isFile)
 				return await this.execute(result.value, io);
 
 			const command = result.value;
-			const { options, inputs } = ShellParser.parseOptions(command, commandArgs);
-			const isPiped = this.pipeline.indexOf(process) > 0;
 
-			if (command.requireArgs && !commandArgs.length && !isPiped)
+			const parsed = command.parseOptions(commandArgs);
+			if (parsed.isError())
+				return Shell.writeError(stderr, commandName, [Shell.USAGE_ERROR, parsed.error]);
+
+			const { options, inputs, remainingArgs } = parsed.value;
+
+			if (command.requireArgs && !remainingArgs.length && !isPiped)
 				return Shell.writeError(stderr, commandName, [Shell.USAGE_ERROR, `${commandName} ${Shell.MISSING_ARGS_ERROR}`]);
-			if (command.requireOptions && !options.length)
+			if (command.requireOptions && !options.length && !Object.keys(inputs).length)
 				return Shell.writeError(stderr, commandName, [Shell.USAGE_ERROR, `${commandName} ${Shell.MISSING_OPTIONS_ERROR}`]);
 			
-			const exitCode = await command.execute(commandArgs, {
+			const context: ShellContext = {
 				stdin: io.stdin,
 				stdout: io.stdout,
 				stderr: io.stderr,
 				shell: this.shell,
-				workingDirectory: this.shell.state.workingDirectory,
-				username: io.env.get("USER") ?? USERNAME,
-				hostname: io.env.get("HOSTNAME") ?? HOSTNAME,
-				rawLine: commandArgs.join(" "),
+				workingDirectory: parentEnv.workingDirectory,
+				username: io.env.user ?? USERNAME,
+				hostname: io.env.hostname ?? HOSTNAME,
+				rawLine: remainingArgs.join(" "),
 				options,
-				exit: () => this.shell.kill(),
 				inputs,
 				timestamp,
 				virtualRoot: this.shell.config.virtualRoot,
@@ -470,8 +488,11 @@ export class ShellInterpreter {
 				app: this.shell.config.app!,
 				size: this.shell.config.sizeRef.current,
 				env: io.env,
-			});
+				parentEnv,
+				toCommandContext: (args: string[]) => this.shellToCommandContext(context, command, args),
+			};
 
+			const exitCode = await command.execute(remainingArgs, context);
 			return exitCode ?? EXIT_CODE.success;
 		} catch (error) {
 			console.error(error);
@@ -485,6 +506,15 @@ export class ShellInterpreter {
 			if (io.stderr !== stderr)
 				io.stderr.end();
 		}
+	}
+
+	private shellToCommandContext(context: ShellContext, command: Command, args: string[]): CommandContext {
+		return {
+			...context,
+			args,
+			getArgument: (index) => args[index],
+			error: (error, exitCode) => Shell.writeError(context.stderr, command.name, error, exitCode),
+		};
 	}
 
 	/**

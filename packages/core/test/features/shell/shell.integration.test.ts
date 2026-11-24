@@ -5,6 +5,8 @@ import { MockVirtualRoot } from "../virtual-drive/virtualDrive.utils";
 import { MockSettingsManager } from "../settings/settings.utils";
 import { Vector2 } from "@prozilla-os/shared";
 import { EXIT_CODE } from "../../../src/constants";
+import { test } from "../..";
+import { Ansi } from "@prozilla-os/shared/logging";
 
 describe("Shell", () => {
 	let shell: Shell;
@@ -24,17 +26,20 @@ describe("Shell", () => {
 		shell = new Shell(mockConfig);
 	});
 
-	it("executes echo and captures output in history", async () => {
-		const { output } = await shell.generate("echo Hello World");
+	async function generate(input: string) {
+		const { output } = await shell.generate(input);
+		return Ansi.strip(output);
+	}
 
-		expect(output).toBe("Hello World\n");
-	});
-
-	it("respects the -n flag in echo to omit newline", async () => {
-		const { output } = await shell.generate("echo -n No Newline");
-
-		expect(output).toBe("No Newline");
-	});
+	test.simpleCases(generate, [
+		["echo Hello World", "Hello World\n"],
+		["echo -n No Newline", "No Newline"],
+		["echo abc | rev | rev | rev", "cba\n"],
+		["FOO=1; echo $(FOO=2; echo $FOO); echo $FOO", "2\n1\n"],
+		["echo $(cd /; pwd); pwd", "/\n/home/prozilla-os\n"],
+		["posh", "posh: Incorrect usage: posh requires at least 1 argument\n"],
+		["posh -c \"echo Hello World\"", "Hello World\n"],
+	]);
 
 	it("pipes output from echo to rev", async () => {
 		const { output } = await shell.generate("echo hello | rev");
@@ -50,13 +55,6 @@ describe("Shell", () => {
 		const { output, exitCode } = await shell.generate("fakecommand | rev");
 
 		expect(exitCode).toBe(EXIT_CODE.success);
-        
-		expect(output.includes("fakecommand: Command not found")).toBe(true);
-	});
-
-	it("handles complex pipelines with multiple stages", async () => {
-		const { output } = await shell.generate("echo abc | rev | rev");
-
-		expect(output).toBe("abc\n");
+		expect(Ansi.strip(output)).toBe("fakecommand: Command not found\n");
 	});
 });
