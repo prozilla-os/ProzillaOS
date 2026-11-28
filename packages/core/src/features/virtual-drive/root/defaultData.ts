@@ -111,13 +111,13 @@ export async function loadDefaultData(systemManager: SystemManager, virtualRoot:
 						if (fileLink.isLink())
 							await fileLink.setLinkedPath(linkedPaths.links);
 					});
-					await desktopFolder.createFolderLink("Pictures", (folderLink) => {
+					await desktopFolder.createFolderLink("Pictures", async (folderLink) => {
 						if (folderLink.isLink())
-							folderLink.setLinkedPath(linkedPaths.images);
+							await folderLink.setLinkedPath(linkedPaths.images);
 					});
-					await desktopFolder.createFolderLink("Documents", (folderLink) => {
+					await desktopFolder.createFolderLink("Documents", async (folderLink) => {
 						if (folderLink.isLink())
-							folderLink.setLinkedPath(linkedPaths.documents);
+							await folderLink.setLinkedPath(linkedPaths.documents);
 					});
 					await desktopFolder.createFile("Documentation", undefined, async (file) => {
 						await file.setSource(FILE_SCHEMES.external + "https://os.prozilla.dev/docs/");

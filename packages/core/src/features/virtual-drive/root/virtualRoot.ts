@@ -105,7 +105,8 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		}: VirtualFolderJson & VirtualFolderLinkJson, parent: VirtualFolder = this) => {
 			if (link) {
 				await parent.createFolderLink(name, async (folderLink) => {
-					(folderLink as VirtualFolderLink).setLinkedPath(link);
+					if (folderLink.isLink())
+						await folderLink.setLinkedPath(link);
 					if (iconUrl != null) {
 						await folderLink.setIconUrl(iconUrl);
 					}
