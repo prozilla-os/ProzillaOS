@@ -46,7 +46,7 @@ export const grep = new Command()
 
 		if (fileNames.length > 0) {
 			for (const name of fileNames) {
-				const file = workingDirectory.navigateToFile(name);
+				const file = await workingDirectory.navigateToFile(name);
 				if (!file) {
 					await Shell.writeError(stderr, this.name, `${name}: No such file`);
 					continue;

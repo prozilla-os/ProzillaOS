@@ -1,6 +1,7 @@
 import { Vector2 } from "@prozilla-os/shared";
 import styles from "../Settings.module.css";
 import { Button, useSystemManager, useVirtualRoot, useWindowsManager, utilStyles } from "@prozilla-os/core";
+import { callAsync } from "@prozilla-os/shared";
 
 export function AboutSettings() {
 	const { systemName } = useSystemManager();
@@ -15,10 +16,12 @@ export function AboutSettings() {
 				className={`${styles.Button} ${utilStyles.TextBold}`}
 				onClick={(event: Event) => {
 					event.preventDefault();
-					windowsManager?.open("text-editor", {
-						mode: "view",
-						file: virtualRoot?.navigate("~/Documents/Info.md"),
-						size: new Vector2(575, 675),
+					callAsync(async () => {
+						windowsManager?.open("text-editor", {
+							mode: "view",
+							file: await virtualRoot?.navigateToFile("~/Documents/Info.md"),
+							size: new Vector2(575, 675),
+						});
 					});
 				}}
 			>

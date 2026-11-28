@@ -31,7 +31,7 @@ class LessApp extends TerminalUIApp<LessMode> {
 		if (!args.length)
 			return "No file specified";
 
-		const targetFile = this.context.workingDirectory.navigate(this.fileName);
+		const targetFile = await this.context.workingDirectory.navigate(this.fileName);
 		if (!targetFile)
 			return `${this.fileName}: ${Shell.INVALID_PATH_ERROR}`;
 

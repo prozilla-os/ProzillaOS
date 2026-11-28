@@ -25,15 +25,15 @@ export const source = new Command()
 
 		let file: VirtualFile | null = null;
 		if (filename.includes("/")) {
-			file = parentEnv.workingDirectory.navigateToFile(filename);
+			file = await parentEnv.workingDirectory.navigateToFile(filename);
 		} else {
 			const hasPathOption = "p" in inputs;
-			const folders = parentEnv.getPathFolders(hasPathOption ? inputs.p : parentEnv.get("PATH"));
+			const folders = await parentEnv.getPathFolders(hasPathOption ? inputs.p : parentEnv.get("PATH"));
 
 			if (!hasPathOption && !folders.includes(parentEnv.workingDirectory))
 				folders.push(parentEnv.workingDirectory);
 
-			file = findInFolders(folders, filename);
+			file = await findInFolders(folders, filename);
 		}
 
 		if (file == null)
@@ -52,9 +52,9 @@ export const source = new Command()
 	});
 
 
-function findInFolders(folders: VirtualFolder[], filename: string): VirtualFile | null {
+async function findInFolders(folders: VirtualFolder[], filename: string): Promise<VirtualFile | null> {
 	for (const folder of folders) {
-		const file = folder.navigateToFile(filename);
+		const file = await folder.navigateToFile(filename);
 		if (file != null)
 			return file;
 	}

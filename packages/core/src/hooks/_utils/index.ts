@@ -8,3 +8,4 @@ export * from "./classNames";
 export * from "./lazyRef";
 export * from "./singleton";
 export * from "./fontMetrics";
+export * from "./async";

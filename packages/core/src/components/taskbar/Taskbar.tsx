@@ -88,7 +88,7 @@ function TaskbarRoot({ children, ...slots }: TaskbarProps): ReactNode {
 		data-allow-context-menu={true}
 		onContextMenu={(event) => {
 			if ((event.target as HTMLElement).getAttribute("data-allow-context-menu"))
-				onContextMenu(event as unknown as MouseEvent<HTMLElement, MouseEvent>);
+				onContextMenu(event as unknown as MouseEvent<HTMLElement, MouseEvent>, undefined);
 		}}
 	>
 		<TaskbarSlotsProvider

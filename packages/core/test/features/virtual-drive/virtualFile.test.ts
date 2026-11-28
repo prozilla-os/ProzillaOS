@@ -2,9 +2,9 @@ import { expect } from "vitest";
 import { MockVirtualFile } from "./virtualDrive.utils";
 import { test } from "../..";
 
-test("toJSON()", () => {
+test("toJSON()", async () => {
 	const mockVirtualFileWithContent = new MockVirtualFile("foo", "bar");
-	mockVirtualFileWithContent.setContent("Hello world!");
+	await mockVirtualFileWithContent.write("Hello world!");
 	expect(mockVirtualFileWithContent.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,
@@ -13,7 +13,7 @@ test("toJSON()", () => {
 	});
 
 	const mockVirtualFileWithSource = new MockVirtualFile("foo", "bar");
-	mockVirtualFileWithSource.setSource("https://example.com/");
+	await mockVirtualFileWithSource.setSource("https://example.com/");
 	expect(mockVirtualFileWithSource.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,

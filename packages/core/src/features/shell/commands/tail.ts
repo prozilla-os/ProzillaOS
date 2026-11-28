@@ -44,7 +44,7 @@ export const tail = new Command()
 				continue;
 			}
 
-			const target = workingDirectory.navigate(path);
+			const target = await workingDirectory.navigate(path);
 
 			if (!target) {
 				exitCode = await Shell.writeError(stderr, this.name, [path, Shell.INVALID_PATH_ERROR]);

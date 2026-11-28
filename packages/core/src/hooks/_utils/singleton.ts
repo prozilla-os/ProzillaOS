@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useLazyRef } from "./lazyRef";
 
 /**
@@ -9,4 +10,17 @@ import { useLazyRef } from "./lazyRef";
  */
 export function useSingleton<T>(create: () => T) {
 	return useLazyRef(create).current;
+}
+
+export function useAsyncSingleton<T>(create: () => Promise<T>) {
+	const promiseRef = useLazyRef(create);
+	const [state, setState] = useState<T | null>(null);
+	
+	useEffect(() => {
+		promiseRef.current
+			.then((value) => setState(() => value))
+			.catch(reportError);
+	}, [promiseRef]);
+	
+	return state;
 }

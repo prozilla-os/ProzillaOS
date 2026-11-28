@@ -31,7 +31,7 @@ export const posh = new Command()
 			});
 		} else {
 			const [path, ...childArgs] = args;
-			const file = workingDirectory.navigateToFile(path);
+			const file = await workingDirectory.navigateToFile(path);
 
 			if (!file)
 				return Shell.writeError(stderr, this.name, `${path}: ${Shell.INVALID_PATH_ERROR}`);

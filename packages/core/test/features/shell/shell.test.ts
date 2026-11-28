@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { HistoryFlags, Shell, ShellConfig, Stream } from "../../../src/features";
+import { HistoryFlags, Shell, ShellConfig, Stream, VirtualRoot } from "../../../src/features";
 import { EXIT_CODE } from "../../../src/constants";
 import { MockSystemManager } from "../system/system.utils";
-import { MockVirtualRoot } from "../virtual-drive/virtualDrive.utils";
 import { MockSettingsManager } from "../settings/settings.utils";
 import { Vector2 } from "@prozilla-os/shared";
 
@@ -10,9 +9,10 @@ describe("Shell", () => {
 	let shell: Shell;
 	let mockConfig: ShellConfig;
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		const mockSystemManager = new MockSystemManager();
-		const mockVirtualRoot = new MockVirtualRoot(mockSystemManager);
+		const mockVirtualRoot = new VirtualRoot(mockSystemManager);
+		await mockVirtualRoot.init();
 		const mockSettingsManager = new MockSettingsManager(mockVirtualRoot);
 
 		mockConfig = {
@@ -22,7 +22,7 @@ describe("Shell", () => {
 			exit: vi.fn(),
 			sizeRef: { current: new Vector2(80, 24) },
 		};
-		shell = new Shell(mockConfig);
+		shell = new Shell(mockConfig, await mockVirtualRoot.navigateToHome());
 	});
 
 	it("should update history index when navigating up and down", () => {

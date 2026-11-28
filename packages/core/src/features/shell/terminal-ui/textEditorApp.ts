@@ -35,7 +35,7 @@ export abstract class TextEditorApp<M> extends TerminalUIApp<M> {
 		if (!this.args.length)
 			return Result.error("No file specified");
 	
-		const targetFile = this.context.workingDirectory.navigate(this.fileName);
+		const targetFile = await this.context.workingDirectory.navigate(this.fileName);
 		if (!targetFile)
 			return Result.ok(null);
 	
@@ -65,15 +65,15 @@ export abstract class TextEditorApp<M> extends TerminalUIApp<M> {
 		}
 	}
 
-	protected saveFile() {
-		const targetFile = this.context.workingDirectory.navigate(this.fileName) 
-			?? this.context.workingDirectory.create(this.fileName);
+	protected async saveFile() {
+		const targetFile = await this.context.workingDirectory.navigate(this.fileName) 
+			?? await this.context.workingDirectory.create(this.fileName);
 
 		if (targetFile) {
 			if (targetFile.isFolder()) {
 				this.statusMessage = "Cannot write to directory";
 			} else {
-				targetFile.setContent(this.lines.join("\n"));
+				await targetFile.write(this.lines.join("\n"));
 				return true;
 			}
 		} else {

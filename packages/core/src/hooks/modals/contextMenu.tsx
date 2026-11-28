@@ -10,12 +10,12 @@ export interface UseContextMenuParams {
 	Actions: FC<ActionsProps>;
 }
 
-export type ContextMenuHandler = (event: MouseEvent<HTMLElement, MouseEvent>, params?: object) => Modal;
+export type ContextMenuHandler<T> = (event: MouseEvent<HTMLElement, MouseEvent>, params: T) => Modal;
 
-export function useManualContextMenu() {
+export function useManualContextMenu<T = unknown>() {
 	const modalsManager = useModalsManager();
 
-	const openContextMenu = useCallback((position: Vector2, Actions: FC<ActionsProps>, params: object = {}) => {
+	const openContextMenu = useCallback((position: Vector2, Actions: FC<ActionsProps>, params: T) => {
 		const newModal = new Modal(Actions)
 			.setPosition(position)
 			.setProps({
@@ -36,12 +36,12 @@ export function useManualContextMenu() {
 /**
  * Creates a function that handles the opening of a custom context menu and a component that listens for keyboard shortcuts.
  */
-export function useContextMenu({ Actions }: UseContextMenuParams) {
+export function useContextMenu<T = unknown>({ Actions }: UseContextMenuParams) {
 	const modalsManager = useModalsManager();
-	const { openContextMenu } = useManualContextMenu();
+	const { openContextMenu } = useManualContextMenu<T>();
 
 	// Open a new modal when context menu is triggered
-	const onContextMenu: ContextMenuHandler = useCallback((event: MouseEvent<HTMLElement, MouseEvent>, params: object = {}) => {
+	const onContextMenu: ContextMenuHandler<T> = useCallback((event: MouseEvent<HTMLElement, MouseEvent>, params: T) => {
 		event.preventDefault();
 		event.stopPropagation();
 

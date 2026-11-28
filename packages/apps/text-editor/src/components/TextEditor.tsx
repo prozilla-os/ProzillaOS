@@ -5,7 +5,7 @@ import { MarkdownLink } from "./overrides/MarkdownLink";
 import { MarkdownImage } from "./overrides/MarkdownImage";
 import SyntaxHighlighter from "react-syntax-highlighter";
 import { MarkdownBlockquote } from "./overrides/MarkdownBlockquote";
-import { App, ClickAction, CODE_EXTENSIONS, Divider, DropdownAction, HeaderMenu, ModalsManager, useSystemManager, useVirtualRoot, useWindowsManager, VirtualFile, WindowProps, WindowsManager } from "@prozilla-os/core";
+import { App, ClickAction, CODE_EXTENSIONS, Divider, DropdownAction, HeaderMenu, ModalsManager, useAsyncEffect, useSystemManager, useVirtualRoot, useWindowsManager, VirtualFile, WindowProps, WindowsManager } from "@prozilla-os/core";
 import { DEFAULT_ZOOM, EXTENSION_TO_LANGUAGE, ZOOM_FACTOR } from "../constants/textEditor.const";
 
 const OVERRIDES = {
@@ -34,37 +34,38 @@ export function TextEditor({ file, path, setTitle, setIconUrl, close, mode, app,
 	const ref = useRef<HTMLDivElement | HTMLTextAreaElement>(null);
 	const windowsManager = useWindowsManager();
 	const virtualRoot = useVirtualRoot();
-	const [currentFile, setCurrentFile] = useState<VirtualFile | null>(file as VirtualFile);
+	const [currentFile, setCurrentFile] = useState<VirtualFile | null>(file ?? null);
 	const [currentMode, setCurrentMode] = useState<TextEditorProps["mode"]>(mode);
 	const [content, setContent] = useState(file?.content ?? "");
 	const [unsavedChanges, setUnsavedChanges] = useState(file == null);
 	const [zoom, setZoom] = useState(DEFAULT_ZOOM);
 	const [initialised, setInitialised] = useState(false);
 
-	useEffect(() => {
-		void (async () => {
-			let newContent: string | null = "";
+	useAsyncEffect(async (signal) => {
+		let newContent: string | null = "";
 
-			// Load file
-			if (currentFile) {
-				newContent = await currentFile.read() as string | null;
+		// Load file
+		if (currentFile) {
+			newContent = await currentFile.read() ?? null;
 
-				const iconUrl = currentFile.getIconUrl();
-				if (iconUrl)
-					setIconUrl?.(iconUrl);
+			if (signal.aborted)
+				return;
 
-				if (newContent?.trim() === "")
-					setCurrentMode("edit");
-			} else if (app != null && app.iconUrl != null) {
-				setIconUrl?.(app.iconUrl);
-			}
+			const iconUrl = currentFile.getIconUrl();
+			if (iconUrl)
+				setIconUrl?.(iconUrl);
+
+			if (newContent?.trim() === "")
+				setCurrentMode("edit");
+		} else if (app != null && app.iconUrl != null) {
+			setIconUrl?.(app.iconUrl);
+		}
 	
-			if (newContent != null)
-				setContent(newContent);
+		if (newContent != null)
+			setContent(newContent);
 
-			if (ref.current)
-				(ref.current as HTMLElement).scrollTo(0, 0);
-		})();
+		if (ref.current)
+			ref.current.scrollTo(0, 0);
 	}, [app?.id, currentFile, setIconUrl]);
 
 	useEffect(() => {
@@ -80,11 +81,11 @@ export function TextEditor({ file, path, setTitle, setIconUrl, close, mode, app,
 		setTitle?.(app != null ? `${label} ${windowsConfig.titleSeparator} ${app.name}` : label);
 	}, [currentFile, setTitle, unsavedChanges, currentMode, app?.name]);
 
-	useEffect(() => {
+	useAsyncEffect(async (signal) => {
 		if (!initialised && currentFile == null && path != null) {
-			const newFile = virtualRoot?.navigate(path);
+			const newFile = await virtualRoot?.navigate(path);
 
-			if (newFile == null || !newFile.isFile())
+			if (newFile == null || !newFile.isFile() || signal.aborted)
 				return;
 
 			setCurrentFile(newFile);
@@ -102,11 +103,11 @@ export function TextEditor({ file, path, setTitle, setIconUrl, close, mode, app,
 		onChange({ target: { value: content } });
 	};
 
-	const saveText = () => {
+	const saveText = async () => {
 		if (currentFile == null)
 			return saveTextAs();
 
-		currentFile.setContent(content);
+		await currentFile.write(content);
 		onChange({ target: { value: content } });
 	};
 
@@ -154,7 +155,7 @@ export function TextEditor({ file, path, setTitle, setIconUrl, close, mode, app,
 					});
 				}} shortcut={["Control", "o"]}/> */}
 				<Divider/>
-				<ClickAction label="Save" onTrigger={() => { saveText(); }} shortcut={["Control", "s"]}/>
+				<ClickAction label="Save" onTrigger={() => { void saveText(); }} shortcut={["Control", "s"]}/>
 				{/* <ClickAction label={`Reveal in ${APP_NAMES.FILE_EXPLORER}`} disabled={currentFile == null} onTrigger={() => {
 					if (windowsManager != null)	currentFile?.parent?.open(windowsManager);
 				}}/> */}

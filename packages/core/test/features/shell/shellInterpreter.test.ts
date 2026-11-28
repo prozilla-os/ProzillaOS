@@ -1,20 +1,21 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { Shell, ShellConfig, ShellInterpreter, Stream, Command, ExecutableResolver, ExecutableResolutionResult, ShellEnvironment } from "../../../src/features";
+import { Shell, ShellConfig, ShellInterpreter, Stream, Command, ExecutableResolver, ExecutableResolutionResult, ShellEnvironment, VirtualRoot } from "../../../src/features";
 import { EXIT_CODE } from "../../../src/constants";
 import { MockSystemManager } from "../system/system.utils";
-import { MockVirtualRoot } from "../virtual-drive/virtualDrive.utils";
 import { MockSettingsManager } from "../settings/settings.utils";
 import { Result, Vector2 } from "@prozilla-os/shared";
 import { Process } from "../../../src/features/shell/shell";
+import { MockVirtualFolder } from "../virtual-drive/virtualDrive.utils";
 
 describe("ShellInterpreter", () => {
 	let interpreter: ShellInterpreter;
 	let successCommand: Command;
 	let failCommand: Command;
 
-	beforeEach(() => {
+	beforeEach(async () => {
 		const mockSystemManager = new MockSystemManager();
-		const mockVirtualRoot = new MockVirtualRoot(mockSystemManager);
+		const mockVirtualRoot = new VirtualRoot(mockSystemManager);
+		await mockVirtualRoot.init();
 		const mockSettingsManager = new MockSettingsManager(mockVirtualRoot);
 
 		const mockConfig: ShellConfig = {
@@ -24,7 +25,7 @@ describe("ShellInterpreter", () => {
 			exit: vi.fn(),
 			sizeRef: { current: new Vector2(80, 24) },
 		};
-		const mockShell = new Shell(mockConfig);
+		const mockShell = new Shell(mockConfig, await mockVirtualRoot.navigateToHome());
 
 		interpreter = mockShell.interpreter;
 
@@ -71,7 +72,9 @@ describe("ShellInterpreter", () => {
 			stderr: new Stream(),
 			commandName: "test",
 			args: ["test"],
-			env: new ShellEnvironment(),
+			env: new ShellEnvironment({}, new MockVirtualFolder("home")),
+			isPiped: false,
+			isIsolated: false,
 		};
 		
 		const signalSpy = vi.spyOn(mockProcess.stdin, "signal");

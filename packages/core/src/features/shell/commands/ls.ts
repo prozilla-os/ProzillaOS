@@ -17,14 +17,14 @@ export const ls = new Command()
 	.setExecute(async function(this: Command, args, { workingDirectory, stdout, stderr, options }) {
 		let directory: VirtualFolder | null = workingDirectory;
 		if (args.length)
-			directory = workingDirectory.navigateToFolder(args[0]);
+			directory = await workingDirectory.navigateToFolder(args[0]);
 	
 		if (!directory)
 			return Shell.writeError(stderr, this.name, `Cannot access '${args[0]}': No such file or directory`);
 	
 		const showHidden = options.includes("a");
-		const folderNames = directory.getSubFolders(showHidden).map((folder) => `${ANSI.fg.blue}${folder.id}${ANSI.reset}`);
-		const fileNames = directory.getFiles(showHidden).map((file) => file.id);
+		const folderNames = (await directory.getSubFolders(showHidden)).map((folder) => `${ANSI.fg.blue}${folder.id}${ANSI.reset}`);
+		const fileNames = (await directory.getFiles(showHidden)).map((file) => file.id);
 	
 		const contents = folderNames.concat(fileNames);
 	

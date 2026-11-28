@@ -10,14 +10,16 @@ export interface VirtualFolderLinkJson extends VirtualFolderJson {
  */
 export class VirtualFolderLink extends VirtualFolder {
 	linkedPath?: string;
+	#isValid = false;
 
 	constructor(name: string, linkedFolder?: VirtualFolder) {
 		super(name);
-		this.linkedFolder = linkedFolder;
+		this.setLinkedFolder(linkedFolder ?? null);
 	}
 
-	setLinkedFolder(folder: VirtualFolder | null): VirtualFolderLink {
+	setLinkedFolder(folder: VirtualFolder | null): this {
 		this.linkedFolder = folder;
+		this.#isValid = folder !== null;
 
 		if (folder !== null) {
 			this.linkedPath = folder.path;
@@ -27,11 +29,11 @@ export class VirtualFolderLink extends VirtualFolder {
 		return this;
 	}
 
-	setLinkedPath(path: string): VirtualFolderLink {
+	async setLinkedPath(path: string): Promise<this> {
 		if (this.linkedFolder && this.linkedFolder.path === path)
 			return this;
 
-		const target = this.navigate(path);
+		const target = await this.navigate(path);
 
 		if (target instanceof VirtualFolder) {
 			this.setLinkedFolder(target);
@@ -39,19 +41,16 @@ export class VirtualFolderLink extends VirtualFolder {
 			this.linkedFolder = null;
 		}
 
+		this.#isValid = !this.linkedPath || this.linkedFolder != null;
+
 		return this;
 	}
 
 	isValid(): boolean {
-		if (!this.linkedPath)
-			return false;
-
-		this.setLinkedPath(this.linkedPath);
-
-		return this.linkedFolder != null;
+		return this.#isValid;
 	}
 
-	getIconUrl(): string {
+	override getIconUrl(): string {
 		if (this.iconUrl != null)
 			return this.iconUrl;
 
@@ -62,7 +61,7 @@ export class VirtualFolderLink extends VirtualFolder {
 		return skin.folderIcons.link ?? skin.folderIcons.generic;
 	}
 
-	toJSON(): VirtualFolderLinkJson | null {
+	override toJSON(): VirtualFolderLinkJson | null {
 		if (this.linkedPath == null)
 			return null;
 
@@ -74,79 +73,71 @@ export class VirtualFolderLink extends VirtualFolder {
 		return object;
 	}
 
-	isLink(): this is VirtualFolderLink {
+	override isLink(): this is VirtualFolderLink {
 		return true;
 	}
 
 	// Point certain methods to linked folder
 
-	setAlias(...args: Parameters<VirtualFolder["setAlias"]>) {
+	override async setAlias(...args: Parameters<VirtualFolder["setAlias"]>) {
 		if (this.isValid())
-			this.linkedFolder?.setAlias(...args);
+			await this.linkedFolder?.setAlias(...args);
 		return this;
 	}
 
-	createFile(...args: Parameters<VirtualFolder["createFile"]>) {
+	override async createFile(...args: Parameters<VirtualFolder["createFile"]>) {
 		if (this.isValid())
-			this.linkedFolder?.createFile(...args);
+			await this.linkedFolder?.createFile(...args);
 		return this;
 	}
 
-	createFiles(...args: Parameters<VirtualFolder["createFiles"]>) {
+	override async createFiles(...args: Parameters<VirtualFolder["createFiles"]>) {
 		if (this.isValid())
-			this.linkedFolder?.createFiles(...args);
+			await this.linkedFolder?.createFiles(...args);
 		return this;
 	}
 
-	createFolder(...args: Parameters<VirtualFolder["createFolder"]>) {
+	override async createFolder(...args: Parameters<VirtualFolder["createFolder"]>) {
 		if (this.isValid())
-			this.linkedFolder?.createFolder(...args);
+			await this.linkedFolder?.createFolder(...args);
 		return this;
 	}
 
-	createFolders(...args: Parameters<VirtualFolder["createFolders"]>) {
+	override async createFolders(...args: Parameters<VirtualFolder["createFolders"]>) {
 		if (this.isValid())
-			this.linkedFolder?.createFolders(...args);
+			await this.linkedFolder?.createFolders(...args);
 		return this;
 	}
 
-	hasFile(...args: Parameters<VirtualFolder["hasFile"]>): ReturnType<VirtualFolder["hasFile"]> {
-		if (this.isValid()) return this.linkedFolder?.hasFile(...args) ?? false;
-		return false;
+	override async hasFile(...args: Parameters<VirtualFolder["hasFile"]>): ReturnType<VirtualFolder["hasFile"]> {
+		return this.isValid() ? await this.linkedFolder?.hasFile(...args) ?? false : false;
 	}
 
-	hasFolder(...args: Parameters<VirtualFolder["hasFolder"]>): ReturnType<VirtualFolder["hasFolder"]> {
-		if (this.isValid()) return this.linkedFolder?.hasFolder(...args) ?? false;
-		return false;
+	override async hasFolder(...args: Parameters<VirtualFolder["hasFolder"]>): ReturnType<VirtualFolder["hasFolder"]> {
+		return this.isValid() ? await this.linkedFolder?.hasFolder(...args) ?? false : false;
 	}
 
-	findFile(...args: Parameters<VirtualFolder["findFile"]>): ReturnType<VirtualFolder["findFile"]> {
-		if (this.isValid()) return this.linkedFolder?.findFile(...args) as ReturnType<VirtualFolder["findFile"]>;
-		return null;
+	override async findFile(...args: Parameters<VirtualFolder["findFile"]>): ReturnType<VirtualFolder["findFile"]> {
+		return this.isValid() ? await this.linkedFolder?.findFile(...args) ?? null : null;
 	}
 
-	findSubFolder(...args: Parameters<VirtualFolder["findSubFolder"]>): ReturnType<VirtualFolder["findSubFolder"]> {
-		if (this.isValid()) return this.linkedFolder?.findSubFolder(...args) as ReturnType<VirtualFolder["findSubFolder"]>;
-		return null;
+	override async findSubFolder(...args: Parameters<VirtualFolder["findSubFolder"]>): ReturnType<VirtualFolder["findSubFolder"]> {
+		return this.isValid() ? this.linkedFolder?.findSubFolder(...args) ?? null : null;
 	}
 
-	getFiles(...args: Parameters<VirtualFolder["getFiles"]>): ReturnType<VirtualFolder["getFiles"]> {
-		if (this.isValid()) return this.linkedFolder?.getFiles(...args) ?? [];
-		return [];
+	override async getFiles(...args: Parameters<VirtualFolder["getFiles"]>): ReturnType<VirtualFolder["getFiles"]> {
+		return this.isValid() ? await this.linkedFolder?.getFiles(...args) ?? [] : [];
 	}
 
-	getSubFolders(...args: Parameters<VirtualFolder["getSubFolders"]>): ReturnType<VirtualFolder["getSubFolders"]> {
-		if (this.isValid()) return this.linkedFolder?.getSubFolders(...args) ?? [];
-		return [];
+	override async getSubFolders(...args: Parameters<VirtualFolder["getSubFolders"]>): ReturnType<VirtualFolder["getSubFolders"]> {
+		return this.isValid() ? await this.linkedFolder?.getSubFolders(...args) ?? [] : [];
 	}
 
-	open(...args: Parameters<VirtualFolder["open"]>): ReturnType<VirtualFolder["open"]> {
-		if (this.isValid()) return this.linkedFolder?.open(...args);
-		return null;
+	override open(...args: Parameters<VirtualFolder["open"]>): ReturnType<VirtualFolder["open"]> {
+		return this.isValid() ? this.linkedFolder?.open(...args) : null;
 	}
 
-	getItemCount(...args: Parameters<VirtualFolder["getItemCount"]>): ReturnType<VirtualFolder["getItemCount"]> {
-		if (this.isValid()) return this.linkedFolder?.getItemCount(...args) ?? 0;
-		return 0;
+	override async getItemCount(...args: Parameters<VirtualFolder["getItemCount"]>): ReturnType<VirtualFolder["getItemCount"]> {
+		return this.isValid() ? await this.linkedFolder?.getItemCount(...args) ?? 0 : 0;
 	}
 }

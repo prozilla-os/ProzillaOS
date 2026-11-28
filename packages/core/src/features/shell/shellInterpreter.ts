@@ -399,9 +399,9 @@ export class ShellInterpreter {
 			}
 
 			const isOutput = redirection.operator === ">" || redirection.operator === ">>";
-			const target = parentEnv.workingDirectory.navigate(targetPath, isOutput);
+			const target = await parentEnv.workingDirectory.navigateToFile(targetPath, isOutput);
 
-			if (!target || !target.isFile())
+			if (!target)
 				continue;
 
 			if (redirection.operator === "<" && descriptor === 0) {

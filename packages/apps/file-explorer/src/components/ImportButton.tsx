@@ -23,8 +23,8 @@ export function ImportButton({ directory }: ImportButtonProps): ReactElement {
 				const { result } = event.target as FileReader;
 
 				// Create a file with the same name and extension, with a base64 string as a source
-				directory.createFile(name, extension as string | undefined, (virtualFile) => {
-					virtualFile.setSource(result as string);
+				void directory.createFile(name, extension as string | undefined, async (virtualFile) => {
+					await virtualFile.setSource(result as string);
 				});
 			};
 			reader.readAsDataURL(file);

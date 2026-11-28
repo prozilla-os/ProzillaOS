@@ -13,7 +13,7 @@ import { ModalProps } from "../modals/ModalView";
 import { reloadViewport, ModalsManager, AppsConfig, Settings } from "../../features";
 import { VirtualFile } from "../../features/virtual-drive/file";
 import { VirtualFolder, VirtualFolderLink } from "../../features/virtual-drive/folder";
-import { useSettingsManager, useWindowsManager, useVirtualRoot, useWindowedModal, useContextMenu, useSystemManager } from "../../hooks";
+import { useSettingsManager, useWindowsManager, useWindowedModal, useContextMenu, useSystemManager, useVirtualFolder } from "../../hooks";
 import { DirectoryList } from "../_utils";
 import { FileEventHandler, FolderEventHandler } from "../_utils/directory-list/DirectoryList";
 import { useClassNames } from "../../hooks";
@@ -26,7 +26,6 @@ export const Desktop = memo(() => {
 	const { desktopConfig, skin, appsConfig } = useSystemManager();
 	const settingsManager = useSettingsManager();
 	const windowsManager = useWindowsManager();
-	const virtualRoot = useVirtualRoot();
 
 	const [wallpaper, setWallpaper] = useState<string | null>(null);
 	const [showIcons, setShowIcons] = useState(false);
@@ -34,7 +33,7 @@ export const Desktop = memo(() => {
 	const [iconDirection, setIconDirection] = useState<number>(desktopConfig.defaultIconDirection);
 	const { openWindowedModal } = useWindowedModal();
 
-	const directory = virtualRoot?.navigate("~/Desktop");
+	const directory = useVirtualFolder("~/Desktop");
 
 	const fileExplorerApp = appsConfig.getAppByRole(AppsConfig.APP_ROLES.fileExplorer);
 	const terminalApp = appsConfig.getAppByRole(AppsConfig.APP_ROLES.terminal);
@@ -115,7 +114,7 @@ export const Desktop = memo(() => {
 	const { onContextMenu: onContextMenuFile } = useContextMenu({ Actions: (props) =>
 		<Actions {...props}>
 			<ClickAction label="Open" onTrigger={(_event, file) => {
-				if (windowsManager != null) (file as VirtualFile).open(windowsManager);
+				if (windowsManager != null) void (file as VirtualFile).open(windowsManager);
 			}}/>
 			{fileExplorerApp != null &&
 				<ClickAction label={`Reveal in ${fileExplorerApp.name}`} icon={fileExplorerApp.iconUrl as string | undefined} onTrigger={(_event, file) => {
@@ -123,7 +122,7 @@ export const Desktop = memo(() => {
 				}}/>
 			}
 			<ClickAction label="Delete" icon={faTrash} onTrigger={(_event, file) => {
-				(file as VirtualFile).delete();
+				void (file as VirtualFile).delete();
 			}}/>
 		</Actions>,
 	});
@@ -144,7 +143,7 @@ export const Desktop = memo(() => {
 			}
 			<Divider/>
 			<ClickAction label="Delete" icon={faTrash} onTrigger={(_event, folder) => {
-				(folder as VirtualFolder).delete();
+				void (folder as VirtualFolder).delete();
 			}}/>
 		</Actions>,
 	});
@@ -179,8 +178,8 @@ export const Desktop = memo(() => {
 			className={useClassNames([styles.Desktop], "Desktop")}
 			onContextMenu={onContextMenu as unknown as MouseEventHandler}
 		>
-			{showIcons && <DirectoryList
-				directory={directory as VirtualFolder}
+			{showIcons && directory && <DirectoryList
+				directory={directory}
 				className={styles.Content}
 				style={{
 					"--scale": `${iconScale}rem`,

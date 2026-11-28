@@ -15,6 +15,8 @@ export type Executable = Command | VirtualFile;
  */
 export type ExecutableResolutionResult = Result<Executable, string>;
 
+type ExecutableResolutionAsyncResult = Result.Async<Executable, string>;
+
 export class ExecutableResolver {
 	static builtins: Command[] = [];
 	private static loadingTask: Promise<void> | null = null;
@@ -33,9 +35,9 @@ export class ExecutableResolver {
 			await this.loadingTask;
 
 		if (name.includes("/"))
-			return this.resolvePath(name, workingDirectory);
+			return await this.resolvePath(name, workingDirectory);
 
-		return Result.nonNullOrElse(
+		return await Result.nonNullOrElseAsync(
 			this.getBuiltin(name),
 			() => this.resolveFromPathVariable(name, env, workingDirectory)
 		);
@@ -47,8 +49,9 @@ export class ExecutableResolver {
 	 * @param workingDirectory - The directory to start the navigation from.
 	 * @returns The resolved file or a failure if this is a directory or does not exist.
 	 */
-	private static resolvePath(path: string, workingDirectory: VirtualFolder): ExecutableResolutionResult {
-		return Result.nonNullOr(workingDirectory.navigate(path), this.NOT_FOUND_ERROR)
+	private static async resolvePath(path: string, workingDirectory: VirtualFolder): Promise<ExecutableResolutionResult> {
+		const target = await workingDirectory.navigate(path);
+		return Result.nonNullOr(target, this.NOT_FOUND_ERROR)
 			.filter((target) => target.isFile(), () => this.IS_DIRECTORY_ERROR);
 	}
 
@@ -59,9 +62,9 @@ export class ExecutableResolver {
 	 * @param workingDirectory - The directory to use for path resolution.
 	 * @returns The first matching executable found in the PATH.
 	 */
-	private static resolveFromPathVariable(name: string, env: ShellEnvironment, workingDirectory: VirtualFolder): ExecutableResolutionResult {
+	private static resolveFromPathVariable(name: string, env: ShellEnvironment, workingDirectory: VirtualFolder): ExecutableResolutionAsyncResult {
 		return Result.nonNullOr(env.path, this.NOT_FOUND_ERROR)
-			.next((pathString) => Result.any(
+			.nextAsync((pathString) => Result.anyAsync(
 				pathString.split(":"),
 				(directory) => this.resolvePath(`${directory}/${name}`, workingDirectory),
 				Result.error(this.NOT_FOUND_ERROR)

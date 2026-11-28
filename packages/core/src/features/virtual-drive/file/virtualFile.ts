@@ -37,14 +37,14 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		this.extension = extension;
 	}
 
-	setAlias(alias: string): this {
-		return super.setAlias(alias);
+	override async setAlias(alias: string): Promise<this> {
+		return await super.setAlias(alias);
 	}
 
 	/**
 	 * Sets the source of this file and removes the content.
 	 */
-	setSource(source: string): this {
+	async setSource(source: string): Promise<this> {
 		if (this.source === source || !this.canBeEdited)
 			return this;
 
@@ -53,14 +53,14 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 
 		this.emit(VirtualFile.CONTENT_CHANGE_EVENT, this);
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Sets the content of this file and removes the source.
 	 */
-	setContent(content: string | string[]): this {
+	async write(content: string | string[]): Promise<this> {
 		if (this.content === content || !this.canBeEdited)
 			return this;
 
@@ -69,11 +69,11 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 
 		this.emit(VirtualFile.CONTENT_CHANGE_EVENT, this);
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
-	get id() {
+	override get id() {
 		if (this.extension == null || this.extension.trim() === "")
 			return this.name;
 
@@ -101,22 +101,26 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 	}
 
 	async read(): Promise<OptionalStringProperty | undefined> {
-		if (this.isDeleted) return null;
-		if (this.content != null) return this.content;
-		if (this.source == null) return null;
+		if (this.isDeleted)
+			return null;
+		if (this.content != null)
+			return this.content;
+		if (this.source == null)
+			return null;
 
 		const isText = this.extension == null || !VirtualFile.NON_TEXT_EXTENSIONS.includes(this.extension);
 
-		if (!isText) return this.source;
+		if (!isText)
+			return this.source;
 
 		return await this.getRoot().readSource(this.source);
 	}
 
-	isFile(): this is VirtualFile {
+	override isFile(): this is VirtualFile {
 		return true;
 	}
 
-	getIconUrl(): string {
+	override getIconUrl() {
 		if (this.isDeleted)
 			return super.getIconUrl();
 

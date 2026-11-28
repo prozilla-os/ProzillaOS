@@ -1,4 +1,4 @@
-import { MouseEventHandler, ReactElement, useEffect, useRef, useState } from "react";
+import { ReactElement, useEffect, useRef, useState } from "react";
 import styles from "./DirectoryList.module.css";
 import { ImagePreview } from "./ImagePreview";
 import { VirtualFile } from "../../../features/virtual-drive/file";
@@ -49,8 +49,20 @@ export interface DirectoryListProps {
 /**
  * Component that displays the contents of a directory.
  */
-export function DirectoryList({ directory, showHidden = false, folderClassName, fileClassName, className,
-	onContextMenuFile, onContextMenuFolder, onOpenFile, onOpenFolder, allowMultiSelect = true, onSelectionChange, ...props }: DirectoryListProps): ReactElement | null {
+export function DirectoryList({
+	directory,
+	showHidden = false,
+	folderClassName,
+	fileClassName,
+	className,
+	onContextMenuFile,
+	onContextMenuFolder,
+	onOpenFile,
+	onOpenFolder,
+	allowMultiSelect = true,
+	onSelectionChange,
+	...props
+}: DirectoryListProps): ReactElement | null {
 	const [folders, setFolders] = useState<VirtualFolder[]>([]);
 	const [files, setFiles] = useState<VirtualFile[]>([]);
 	const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
@@ -103,18 +115,22 @@ export function DirectoryList({ directory, showHidden = false, folderClassName, 
 	});
 
 	useEffect(() => {
-		const onUpdate = () => {
-			setFolders([...directory.getSubFolders(showHidden)]);
-			setFiles([...directory.getFiles(showHidden)]);
+		const onUpdate = async () => {
+			const newFolders = [...await directory.getSubFolders(showHidden)];
+			const newFiles = [...await directory.getFiles(showHidden)];
 
-			setSelectedFolders((folders) => folders.filter((folder) => directory.hasFolder(folder)));
-			setSelectedFiles((files) => files.filter((file) => {
-				const { name, extension } = VirtualFile.splitId(file);
-				return directory.hasFile(name, extension as string | undefined);
-			}));
+			setFolders(newFolders);
+			setFiles(newFiles);
+
+			// Drop selected items that no longer exist in the directory
+			const folderIds = new Set(newFolders.map((folder) => folder.id));
+			const fileIds = new Set(newFiles.map((file) => file.id));
+
+			setSelectedFolders((folders) => folders.filter((id) => folderIds.has(id)));
+			setSelectedFiles((files) => files.filter((id) => fileIds.has(id)));
 		};
 
-		onUpdate();
+		void onUpdate();
 		directory.on(VirtualBase.UPDATE_EVENT, onUpdate);
 
 		return () => {
@@ -150,7 +166,7 @@ export function DirectoryList({ directory, showHidden = false, folderClassName, 
 		setSelectedFiles(newFiles);
 	};
 
-	const onStartRectSelect = (event: MouseEvent) => {
+	const onStartRectSelect = (event: React.MouseEvent) => {
 		event.preventDefault();
 		setRectSelectStart({ x: event.clientX, y: event.clientY } as Vector2);
 	};
@@ -203,7 +219,7 @@ export function DirectoryList({ directory, showHidden = false, folderClassName, 
 		ref={ref}
 		className={useClassNames(classNames, "DirectoryList")}
 		onClick={clearSelection}
-		onMouseDown={onStartRectSelect as unknown as MouseEventHandler}
+		onMouseDown={onStartRectSelect}
 		{...props}
 	>
 		{rectSelectStart != null && rectSelectEnd != null
@@ -228,7 +244,7 @@ export function DirectoryList({ directory, showHidden = false, folderClassName, 
 				}}
 			>
 				<div className={styles.FolderIcon}>
-					<ImagePreview source={folder.getIconUrl()} onError={() => { folder.setIconUrl(null); }}/>
+					<ImagePreview source={folder.getIconUrl()} onError={() => { void folder.setIconUrl(null); }}/>
 				</div>
 				<p>{folder.name}</p>
 			</Interactable>
@@ -251,7 +267,7 @@ export function DirectoryList({ directory, showHidden = false, folderClassName, 
 				}}
 			>
 				<div className={styles.FileIcon}>
-					<ImagePreview source={file.getIconUrl()} onError={() => { file.setIconUrl(null); }}/>
+					<ImagePreview source={file.getIconUrl()} onError={() => { void file.setIconUrl(null); }}/>
 				</div>
 				<p>{file.id}</p>
 			</Interactable>

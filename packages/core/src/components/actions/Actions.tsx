@@ -5,7 +5,7 @@ import { useScreenBounds } from "../../hooks/_utils/screen";
 import { ActionsManager } from "../../features/actions/actionsManager";
 import { useClassNames } from "../../hooks";
 
-export interface ActionProps {
+export interface ActionProps<T = unknown> {
 	/** ID of the action. */
 	actionId?: string;
 	/** Label of the action. */
@@ -15,7 +15,7 @@ export interface ActionProps {
 	/** Keyboard shortcut for the action. */
 	shortcut?: string[];
 	/** Function that handles the trigger event for the action. */
-	onTrigger?: (event?: Event, triggerParams?: unknown, ...args: unknown[]) => void;
+	onTrigger?: (event?: Event, triggerParams?: T, ...args: unknown[]) => void;
 	children?: ReactNode;
 	/** Whether the action should be disabled. */
 	disabled?: boolean;

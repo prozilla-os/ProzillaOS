@@ -1,9 +1,10 @@
 import { Editor, EditorProps, OnChange } from "@monaco-editor/react";
-import { ClickAction, Divider, DropdownAction, HeaderMenu, ModalProps, ToggleAction, useSystemManager, useVirtualRoot, useWindowedModal, VirtualFile, WindowProps } from "@prozilla-os/core";
+import { ClickAction, Divider, DropdownAction, HeaderMenu, ModalProps, ToggleAction, useAsyncEffect, useSystemManager, useVirtualRoot, useWindowedModal, VirtualFile, WindowProps } from "@prozilla-os/core";
 import styles from "./CodeEditor.module.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileSelectorMode, fileExplorer } from "@prozilla-os/file-explorer";
 import { extensionToLanguage } from "../core/_utils/editor.utils";
+import { callAsync } from "../../../../shared/src/features/_utils/async.utils";
 
 export interface CodeEditorProps extends WindowProps {
 	file?: VirtualFile;
@@ -30,11 +31,11 @@ export function CodeEditor({ file, path, close, setTitle, app }: CodeEditorProps
 		});
 	}, []);
 
-	useEffect(() => {
+	useAsyncEffect(async () => {
 		if (file) {
 			openFile(file);
 		} else if (path) {
-			const newFile = virtualRoot?.navigateToFile(path) ?? null;
+			const newFile = await virtualRoot?.navigateToFile(path) ?? null;
 			if (newFile)
 				openFile(newFile);
 		}
@@ -64,10 +65,12 @@ export function CodeEditor({ file, path, close, setTitle, app }: CodeEditorProps
 	}, []);
 
 	const saveFile = useCallback(() => {
-		if (currentFile) {
-			currentFile.setContent(content);
-			openFile(currentFile);
-		}
+		callAsync(async () => {
+			if (currentFile) {
+				await currentFile.write(content);
+				openFile(currentFile);
+			}
+		});
 	}, [content, currentFile, openFile]);
 
 	const openFileSelector = useCallback(() => {
@@ -77,10 +80,12 @@ export function CodeEditor({ file, path, close, setTitle, app }: CodeEditorProps
 				selectorMode={FileSelectorMode.Single}
 				path={currentFile?.parent?.absolutePath}
 				onSelectionFinish={({ files, directory }) => {
-					const newFile = files?.length ? directory?.navigateToFile(files[0]) : null; 
-					if (newFile)
-						openFile(newFile);
-					props.modal?.close();
+					void (async () => {
+						const newFile = files?.length ? await directory?.navigateToFile(files[0]) : null;
+						if (newFile)
+							openFile(newFile);
+						props.modal?.close();
+					})();
 				}}
 				{...props}
 			/>,

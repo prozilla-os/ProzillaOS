@@ -39,11 +39,15 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		this.shortcuts = {};
 	}
 
-	loadDefaultData() {
-		loadDefaultData(this.systemManager, this);
+	async navigateToHome() {
+		return await this.navigateToFolder("~") ?? this;
 	}
 
-	loadData() {
+	async loadDefaultData() {
+		await loadDefaultData(this.systemManager, this);
+	}
+
+	async loadData() {
 		if (!this.systemManager.virtualDriveConfig.saveData)
 			return;
 
@@ -60,9 +64,9 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		if (object == null)
 			return;
 
-		const shortcuts = { ...object.scs } as Record<string, string>;
+		const shortcuts = { ...object.scs } satisfies Record<string, string>;
 
-		const addFile = ({
+		const addFile = async ({
 			nam: name,
 			ext: extension,
 			src: source,
@@ -71,28 +75,28 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 			ico: iconUrl,
 		}: VirtualFileJson & VirtualFileLinkJson, parent: VirtualFolder = this) => {
 			if (link) {
-				parent.createFileLink(name, (fileLink) => {
-					(fileLink as VirtualFileLink).setLinkedPath(link);
-					if (iconUrl != null) {
-						fileLink.setIconUrl(iconUrl);
-					}
+				await parent.createFileLink(name, async (fileLink) => {
+					if (fileLink.isLink())
+						await fileLink.setLinkedPath(link);
+					if (iconUrl != null)
+						await fileLink.setIconUrl(iconUrl);
 				});
 				return;
 			}
 			
-			parent.createFile(name, extension, (file: VirtualFile) => {
+			await parent.createFile(name, extension, async (file: VirtualFile) => {
 				if (source != null) {
-					file.setSource(source);
+					await file.setSource(source);
 				} else if (content != null) {
-					file.setContent(content);
+					await file.write(content);
 				}
 				if (iconUrl != null) {
-					file.setIconUrl(iconUrl);
+					await file.setIconUrl(iconUrl);
 				}
 			});
 		};
 
-		const addFolder = ({
+		const addFolder = async ({
 			nam: name,
 			fds: folders,
 			fls: files,
@@ -100,56 +104,58 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 			ico: iconUrl,
 		}: VirtualFolderJson & VirtualFolderLinkJson, parent: VirtualFolder = this) => {
 			if (link) {
-				parent.createFolderLink(name, (folderLink) => {
+				await parent.createFolderLink(name, async (folderLink) => {
 					(folderLink as VirtualFolderLink).setLinkedPath(link);
 					if (iconUrl != null) {
-						folderLink.setIconUrl(iconUrl);
+						await folderLink.setIconUrl(iconUrl);
 					}
 				});
 				return;
 			}
 
-			parent.createFolder(name, (folder: VirtualFolder) => {
+			await parent.createFolder(name, async (folder: VirtualFolder) => {
 				if (Object.values(shortcuts).includes(folder.displayPath)) {
 					let alias: string | null = null;
 					for (const [key, value] of Object.entries(shortcuts)) {
 						if (value === folder.displayPath)
 							alias = key;
 					}
-					if (alias != null) folder.setAlias(alias);
+					if (alias != null)
+						await folder.setAlias(alias);
 				}
 				if (folders != null) {
-					folders.forEach((subFolder) => {
-						addFolder(subFolder as VirtualFolderJson & VirtualFolderLinkJson, folder);
-					});
+					await Promise.all(folders.map(async (subFolder) => {
+						await addFolder(subFolder as VirtualFolderJson & VirtualFolderLinkJson, folder);						
+					}));
 				}
 				if (files != null) {
-					files.forEach((file) => {
-						addFile(file as VirtualFileJson & VirtualFileLinkJson, folder);
-					});
+					await Promise.all(files.map(async (file) => {
+						await addFile(file as VirtualFileJson & VirtualFileLinkJson, folder);
+					}));
 				}
 				if (iconUrl != null) {
-					folder.setIconUrl(iconUrl);
+					await folder.setIconUrl(iconUrl);
 				}
 			});
 		};
 
 		if (object.fds != null) {
-			object.fds.forEach((subFolder) => {
-				addFolder(subFolder as VirtualFolderJson & VirtualFolderLinkJson);
-			});
+			await Promise.all(object.fds.map(async (subFolder) => {
+				await addFolder(subFolder as VirtualFolderJson & VirtualFolderLinkJson);
+			}));
 		}
 		if (object.fls != null) {
-			object.fls.forEach((file) => {
-				addFile(file as VirtualFileJson & VirtualFileLinkJson);
-			});
+			await Promise.all(object.fls.map(async (file) => {
+				await addFile(file as VirtualFileJson & VirtualFileLinkJson);
+			}));
 		}
 	}
 
 	/**
 	 * Calls the storage manager's store function with this root's data as a string.
 	 */
-	saveData() {
+	// eslint-disable-next-line @typescript-eslint/require-await
+	async saveData() {
 		if (!this.initiated || !this.systemManager.virtualDriveConfig.saveData)
 			return;
 
@@ -171,17 +177,17 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 	/**
 	 * Initializes this root by loading the default data and then the user's data on top.
 	 */
-	init(): VirtualRoot {
+	async init(): Promise<this> {
 		this.initiated = false;
 
 		// Load default data
 		this.loadedDefaultData = false;
-		this.setAlias("/");
-		this.loadDefaultData();
+		await this.setAlias("/");
+		await this.loadDefaultData();
 		this.loadedDefaultData = true;
 
 		// Load user's data
-		this.loadData();
+		await this.loadData();
 		this.initiated = true;
 
 		return this;
@@ -229,15 +235,15 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		return true;
 	}
 
-	get path() {
+	override get path() {
 		return "";
 	}
 
-	get displayPath() {
+	override get displayPath() {
 		return "/";
 	}
 
-	toJSON(): VirtualRootJson | null {
+	override toJSON(): VirtualRootJson | null {
 		const object = super.toJSON() as VirtualRootJson | null;
 
 		if (object == null)
@@ -255,7 +261,7 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		return object;
 	}
 
-	toString(): string | null {
+	override toString(): string | null {
 		const json = this.toJSON();
 
 		if (json == null)

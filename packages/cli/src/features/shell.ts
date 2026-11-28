@@ -1,4 +1,4 @@
-import { AppsConfig, DesktopConfig, EXIT_CODE, HistoryFlags, MiscConfig, ModalsConfig, SettingsManager, Shell, Stream, SystemManager, SystemManagerParams, TaskbarConfig, TrackingConfig, Vector2, VirtualDriveConfig, VirtualRoot, WindowsConfig } from "@prozilla-os/core";
+import { AppsConfig, DesktopConfig, EXIT_CODE, HistoryFlags, MiscConfig, ModalsConfig, SettingsManager, Shell, Stream, SystemManager, SystemManagerParams, TaskbarConfig, TrackingConfig, Vector2, VirtualDriveConfig, VirtualFolder, VirtualRoot, WindowsConfig } from "@prozilla-os/core";
 import { ANSI, BASE_URL, clamp } from "@prozilla-os/shared";
 import { emitKeypressEvents, Key } from "node:readline";
 import { subscribe } from "valtio/vanilla";
@@ -53,7 +53,6 @@ class HeadlessVirtualRoot extends VirtualRoot {
 
 	constructor(systemManager: SystemManager) {
 		super(systemManager);
-		this.init();
 	}
 
 	override readSource(source: string): Promise<string | null> {
@@ -91,18 +90,13 @@ function moveTerminalCursor(columns: number) {
  * process.exit(exitCode);
  */
 export class HeadlessShell extends Shell {
-
 	#isInteractive = false;
 	#isCursorVisible = true;
 	#cursorIndex = 0;
 	#onExit = () => {};
 
-	constructor() {
+	constructor(systemManager: SystemManager, virtualRoot: VirtualRoot, settingsManager: SettingsManager, workingDirectory: VirtualFolder, homeDirectory: VirtualFolder | null = null) {
 		Object.assign(globalThis, { DOMParser, XMLSerializer });
-		
-		const systemManager = new HeadlessSystemManager();
-		const virtualRoot = new HeadlessVirtualRoot(systemManager);
-		const settingsManager = new SettingsManager(virtualRoot, false);
 		
 		super({
 			virtualRoot,
@@ -117,7 +111,7 @@ export class HeadlessShell extends Shell {
 			sizeRef: {
 				current: getTerminalSize(),
 			},
-		});
+		}, workingDirectory, homeDirectory);
 
 		process.on("exit", () => {
 			if (!this.isCursorVisible)
@@ -382,5 +376,16 @@ export class HeadlessShell extends Shell {
 			moveTerminalCursor(target - this.#cursorIndex);
 
 		this.#cursorIndex = target;
+	}
+
+	public static async create() {
+		const systemManager = new HeadlessSystemManager();
+		const virtualRoot = new HeadlessVirtualRoot(systemManager);
+		const settingsManager = new SettingsManager(virtualRoot, false);
+		
+		await virtualRoot.init();
+		const homeDirectory = await virtualRoot.navigateToHome();
+
+		return new HeadlessShell(systemManager, virtualRoot, settingsManager, homeDirectory, homeDirectory);
 	}
 }

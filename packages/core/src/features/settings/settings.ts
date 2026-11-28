@@ -43,20 +43,24 @@ export class Settings {
 	constructor(settingsManager: SettingsManager, virtualRoot: VirtualRoot, path: string) {
 		this.#virtualRoot = virtualRoot;
 		this.path = path;
-		this.file = this.#virtualRoot.navigateToFile(this.path);
+		this.file = null;
 
-		if (settingsManager.enableWarning) {
-			if (this.file == null) {
-				console.warn(`Unable to read settings from path: ${this.path}\nNo such file or directory.`);
-				return;
-			} else if (!(this.file instanceof VirtualFile)) {
-				console.warn(`Unable to read settings from path: ${this.path}\nPath does not point to VirtualFile.`);
-				return;
-			} else if (this.file.extension !== "xml") {
-				console.warn(`Unable to read settings from path: ${this.path}\nFile does not have extension "xml".`);
-				return;
+		void this.#virtualRoot.navigateToFile(this.path).then((file) => {
+			this.file = file;
+
+			if (settingsManager.enableWarning) {
+				if (this.file == null) {
+					console.warn(`Unable to read settings from path: ${this.path}\nNo such file or directory.`);
+					return;
+				} else if (!(this.file instanceof VirtualFile)) {
+					console.warn(`Unable to read settings from path: ${this.path}\nPath does not point to VirtualFile.`);
+					return;
+				} else if (this.file.extension !== "xml") {
+					console.warn(`Unable to read settings from path: ${this.path}\nFile does not have extension "xml".`);
+					return;
+				}
 			}
-		}
+		});
 	}
 
 	/**
@@ -77,14 +81,14 @@ export class Settings {
 		this.xmlDoc = xmlDoc;
 	}
 
-	write() {
+	async write() {
 		if (this.file == null || this.xmlDoc == null)
 			return;
 
 		const serializer = new XMLSerializer();
 		const xmlString = serializer.serializeToString(this.xmlDoc);
 
-		this.file.setContent(xmlString);
+		await this.file.write(xmlString);
 	}
 
 	/**
@@ -175,7 +179,7 @@ export class Settings {
 			this.xmlDoc.getElementsByTagName(PARENT_NODE)[0].appendChild(newOption);
 		}
 
-		this.write();
+		await this.write();
 	}
 
 	/**

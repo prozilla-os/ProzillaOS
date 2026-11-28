@@ -62,7 +62,7 @@ export const TaskbarAppButton = memo(({ app, active, visible }: TaskbarAppButton
 		}}
 		onContextMenu={(event) => {
 			if (visible)
-				onContextMenu(event as unknown as MouseEvent<HTMLElement, MouseEvent>);
+				onContextMenu(event as unknown as MouseEvent<HTMLElement, MouseEvent>, undefined);
 		}}
 		title={app.name}
 	>

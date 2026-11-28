@@ -1,46 +1,44 @@
-import { FILE_SCHEMES, removeUrlProtocol, VirtualDriveConfig, VirtualFolder, VirtualRoot } from "prozilla-os";
+import { FILE_SCHEMES, removeUrlProtocol, VirtualDriveConfig, VirtualRoot } from "prozilla-os";
 import { PROJECTS } from "../constants/projects";
 import { BLOG } from "../constants/blog";
 import { LINKS } from "../constants/links";
 
-function loadData(virtualRoot: VirtualRoot) {
-	const userFolder = virtualRoot.navigate("~");
+async function loadData(virtualRoot: VirtualRoot) {
+	const userFolder = await virtualRoot.navigateToHome();
 
-	if (!userFolder || !(userFolder instanceof VirtualFolder))
-		return;
-
-	userFolder.createFolder("Desktop", (desktopFolder) => {
-		desktopFolder.createFolder("Projects", (projectsFolder) => {
-			PROJECTS.forEach((project) => {
-				projectsFolder.createFolder(project.title, (projectFolder) => {
-					projectFolder.createFile("About", "md", (file) => {
-						file.setSource(project.document);
-					}).createFile(project.url, undefined, (file) => {
-						file.setSource(project.url);
+	await userFolder.createFolder("Desktop", async (desktopFolder) => {
+		await desktopFolder.createFolder("Projects", async (projectsFolder) => {
+			await Promise.all(PROJECTS.map(async (project) => {
+				await projectsFolder.createFolder(project.title, async (projectFolder) => {
+					await projectFolder.createFile("About", "md", async (file) => {
+						await file.setSource(project.document);
+					});
+					await projectFolder.createFile(project.url, undefined, async (file) => {
+						await file.setSource(project.url);
 					});
 				});
-			});
+			}));
 		});
 
-		desktopFolder.createFolder("Blog", (blogFolder) => {
-			BLOG.forEach((post) => {
-				blogFolder.createFile(post.title, "md", (file) => {
-					file.setSource(post.document);
+		await desktopFolder.createFolder("Blog", async (blogFolder) => {
+			await Promise.all(BLOG.map(async (post) => {
+				await blogFolder.createFile(post.title, "md", async (file) => {
+					await file.setSource(post.document);
 				});
-			});
+			}));
 		});
 
-		desktopFolder.createFolder("Links", (linksFolder) => {
-			LINKS.forEach((link) => {
-				linksFolder.createFile(removeUrlProtocol(link.url), undefined, (file) => {
-					file.setIconUrl(link.icon)
-						.setSource(FILE_SCHEMES.external + link.url);
+		await desktopFolder.createFolder("Links", async (linksFolder) => {
+			await Promise.all(LINKS.map(async (link) => {
+				await linksFolder.createFile(removeUrlProtocol(link.url), undefined, async (file) => {
+					await file.setIconUrl(link.icon);
+					await file.setSource(FILE_SCHEMES.external + link.url);
 				});
-			});
+			}));
 		});
 
-		desktopFolder.createFile("AboutMe", "md", (file) => {
-			file.setSource("documents/about-me.md");
+		await desktopFolder.createFile("AboutMe", "md", async (file) => {
+			await file.setSource("documents/about-me.md");
 		});
 	});
 }

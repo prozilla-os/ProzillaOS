@@ -7,9 +7,9 @@ export const cd = new Command()
 		usage: "cd [PATH]",
 		description: "Change working directory to given path (the home directory by default).",
 	})
-	.setExecute(function(this: Command, args, { workingDirectory, shell, stderr, parentEnv }) {
+	.setExecute(async function(this: Command, args, { workingDirectory, shell, stderr, parentEnv }) {
 		const path = args[0] ?? "~";
-		let destination = workingDirectory.navigate(path);
+		let destination = await workingDirectory.navigate(path);
 	
 		if (!destination)
 			return Shell.writeError(stderr, this.name, `${path}: No such file or directory`);

@@ -4,7 +4,7 @@ import { VirtualBase, VirtualBaseEvents, VirtualBaseJson } from "../virtualBase"
 import { VirtualFolderLink } from ".";
 import { VirtualFile, VirtualFileLink } from "../file";
 import { AppsConfig } from "../../system/configs";
-import { removeFromArray } from "@prozilla-os/shared";
+import { MaybePromise, removeFromArray } from "@prozilla-os/shared";
 
 export interface VirtualFolderJson extends VirtualBaseJson {
 	fls?: VirtualFileJson[];
@@ -37,66 +37,72 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		this.type = type ?? VirtualFolder.TYPE.general;
 	}
 
-	setAlias(alias: string): this {
-		return super.setAlias(alias);
+	override async setAlias(alias: string): Promise<this> {
+		return await super.setAlias(alias);
 	}
 
 	/**
 	 * Returns true if this folder contains a file matching a name and extension.
 	 */
-	hasFile(name: string, extension?: string) {
-		return this.findFile(name, extension) !== null;
+	async hasFile(name: string, extension?: string) {
+		return await this.findFile(name, extension) !== null;
 	}
 
 	/**
 	 * Returns true if this folder contains a folder matching a name.
 	 */
-	hasFolder(name: string) {
-		return this.findSubFolder(name) !== null;
+	async hasFolder(name: string) {
+		return await this.findSubFolder(name) !== null;
 	}
 
 	/**
 	 * Finds and returns a file inside this folder matching a name and extension.
 	 */
-	findFile(name: string, extension?: string | null): VirtualFile | VirtualFileLink | null {
+	async findFile(name: string, extension?: string | null): Promise<VirtualFile | null> {
 		if (this.isDeleted)
 			return null;
 
-		let resultFile: VirtualFile | VirtualFileLink | null = null;
+		let result: VirtualFile | null = null;
 
-		this.files.forEach((file) => {
-			const matchingName = file.name === name || file.alias && file.alias === name;
-			const matchingExtension = extension == null || file.extension === extension;
-			if (matchingName && matchingExtension) {
-				return resultFile = file;
+		await this.getFiles(true).then((files) => {
+			for (const file of files) {
+				const matchingName = file.name === name || file.alias && file.alias === name;
+				const matchingExtension = extension == null || file.extension === extension;
+				if (matchingName && matchingExtension) {
+					result = file;
+					break;
+				}
 			}
 		});
 
-		return resultFile;
+		return result;
 	}
 
 	/**
 	 * Finds and returns a folder inside this folder matching a name.
 	 */
-	findSubFolder(name: string): VirtualFolder | VirtualFolderLink | null {
+	async findSubFolder(name: string): Promise<VirtualFolder | null> {
 		if (this.isDeleted)
 			return null;
 
-		let resultFolder: VirtualFolder | VirtualFolderLink | null = null;
+		let result: VirtualFolder | null = null;
 
-		this.subFolders.forEach((folder) => {
-			if (folder.name === name || folder.alias && folder.alias === name) {
-				return resultFolder = folder;
+		await this.getSubFolders(true).then((folders) => {
+			for (const folder of folders) {
+				if (folder.name === name || folder.alias && folder.alias === name) {
+					result = folder;
+					break;
+				}
 			}
 		});
 
-		return resultFolder;
+		return result;
 	}
 
-	addFile(file: VirtualFile, confirmChanges = true): this {
+	async addFile(file: VirtualFile, confirmChanges = true): Promise<this> {
 		this.files.push(file);
 		if (confirmChanges) {
-			file.setParent(this);
+			await file.setParent(this);
 		} else {
 			file.parent = this;
 		}
@@ -106,74 +112,74 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	/**
 	 * Creates a file with a name and extension.
 	 */
-	createFile(name: string, extension?: string, callback?: (newFile: VirtualFile | VirtualFileLink) => void): this {
+	async createFile(name: string, extension?: string, callback?: (newFile: VirtualFile | VirtualFileLink) => MaybePromise<void>): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		let newFile = this.findFile(name, extension);
+		let newFile = await this.findFile(name, extension);
 		if (newFile == null) {
 			newFile = new VirtualFile(name, extension);
-			this.addFile(newFile, false);
+			await this.addFile(newFile, false);
 		}
-		callback?.(newFile);
+		await callback?.(newFile);
 
-		newFile.confirmChanges();
+		await newFile.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Creates files based on an array of objects with file names and extensions.
 	 */
-	createFiles(files: { name: string; extension: string; }[]): this {
+	async createFiles(files: { name: string; extension: string; }[]): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		files.forEach(({ name, extension }) => {
-			this.createFile(name, extension);
-		});
+		await Promise.all(files.map(async ({ name, extension }) => {
+			await this.createFile(name, extension);
+		}));
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Creates a file link with a name.
 	 */
-	createFileLink(name: string, callback?: (newFileLink: VirtualFileLink | VirtualFile) => void): this {
+	async createFileLink(name: string, callback?: (newFileLink: VirtualFileLink | VirtualFile) => MaybePromise<void>): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		let newFile = this.findFile(name);
+		let newFile = await this.findFile(name);
 		if (newFile == null) {
 			newFile = new VirtualFileLink(name);
 			this.files.push(newFile);
 			newFile.parent = this;
 		}
-		callback?.(newFile);
+		await callback?.(newFile);
 
-		newFile.confirmChanges();
+		await newFile.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Creates file links based on an array of objects with file names and extensions.
 	 */
-	createFileLinks(fileLinks: { name: string; }[]): this {
+	async createFileLinks(fileLinks: { name: string; }[]): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		fileLinks.forEach(({ name }) => {
-			this.createFileLink(name);
-		});
+		await Promise.all(fileLinks.map(async ({ name }) => {
+			await this.createFileLink(name);
+		}));
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
-	addFolder(folder: VirtualFolder, confirmChanges = true): this {
+	async addFolder(folder: VirtualFolder, confirmChanges = true): Promise<this> {
 		this.subFolders.push(folder);
 		if (confirmChanges) {
-			folder.setParent(this);
+			await folder.setParent(this);
 		} else {
 			folder.parent = this;
 		}
@@ -183,74 +189,74 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	/**
 	 * Creates a folder with a name.
 	 */
-	createFolder(name: string, callback?: (newFolder: VirtualFolder) => void): this {
+	async createFolder(name: string, callback?: (newFolder: VirtualFolder) => MaybePromise<void>): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		let newFolder = this.findSubFolder(name);
+		let newFolder = await this.findSubFolder(name);
 		if (newFolder == null) {
 			newFolder = new VirtualFolder(name);
-			this.addFolder(newFolder, false);
+			await this.addFolder(newFolder, false);
 		}
-		callback?.(newFolder);
+		await callback?.(newFolder);
 		
-		newFolder.confirmChanges();
+		await newFolder.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Creates folders based on an array of folder names.
 	 */
-	createFolders(names: string[]): this {
+	async createFolders(names: string[]): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		names.forEach((name) => {
-			this.createFolder(name);
-		});
+		await Promise.all(names.map(async (name) => {
+			await this.createFolder(name);
+		}));
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Creates a folder link with a name.
 	 */
-	createFolderLink(name: string, callback?: (newFolderLink: VirtualFolderLink | VirtualFolder) => void): this {
+	async createFolderLink(name: string, callback?: (newFolderLink: VirtualFolderLink | VirtualFolder) => MaybePromise<void>): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		let newFolder = this.findSubFolder(name);
+		let newFolder: VirtualFolder | VirtualFolderLink | null = await this.findSubFolder(name);
 		if (newFolder == null) {
 			newFolder = new VirtualFolderLink(name);
 			this.subFolders.push(newFolder);
 			newFolder.parent = this;
 		}
-		callback?.(newFolder);
+		await callback?.(newFolder);
 		
-		newFolder.confirmChanges();
+		await newFolder.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Creates folder links based on an array of folder names.
 	 */
-	createFolderLinks(names: string[]): this {
+	async createFolderLinks(names: string[]): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
-		names.forEach((name) => {
-			this.createFolder(name);
-		});
+		await Promise.all(names.map(async (name) => {
+			await this.createFolder(name);
+		}));
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
 	/**
 	 * Removes a file or folder from this folder.
 	 */
-	remove(child: VirtualFile | VirtualFileLink | VirtualFolder | VirtualFolderLink): this {
+	async remove(child: VirtualFile | VirtualFileLink | VirtualFolder | VirtualFolderLink): Promise<this> {
 		if (!this.canBeEdited)
 			return this;
 
@@ -262,7 +268,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 			removeFromArray(child, this.subFolders);
 		}
 
-		child.confirmChanges(this.getRoot());
+		await child.confirmChanges(this.getRoot());
 		this.emit(VirtualBase.UPDATE_EVENT);
 		return this;
 	}
@@ -274,11 +280,11 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	/**
 	 * Returns the file or folder at a relative path or null if it doesn't exist.
 	 */
-	navigate(relativePath: string, createIfMissing: boolean = false): VirtualFile | VirtualFolder | null {
+	async navigate(relativePath: string, createIfMissing = false): Promise<VirtualFile | VirtualFolder | null> {
 		const segments = relativePath.split("/");
 		let currentDirectory: VirtualFile | VirtualFolder | null = this satisfies VirtualFolder;
 
-		const getDirectory = (name: string, isFirst: boolean, isLast: boolean) => {
+		const getDirectory = async (name: string, isFirst: boolean, isLast: boolean) => {
 			if (isFirst && name === "") {
 				return this.getRoot();
 			} else if (isFirst && Object.keys(this.getRoot().shortcuts).includes(name)) {
@@ -286,11 +292,13 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 			} else if (name === ".") {
 				return this;
 			} else if (name === "..") {
-				return currentDirectory?.parent as VirtualFolder | null;
+				return currentDirectory?.parent ?? null;
 			} else if (currentDirectory?.isFolder()) {
-				let subFolder = currentDirectory.findSubFolder(name);
+				let subFolder = await currentDirectory.findSubFolder(name);
 				if (subFolder == null && createIfMissing && !isLast)
-					currentDirectory.createFolder(name, (newFolder) => subFolder = newFolder);
+					await currentDirectory.createFolder(name, (newFolder) => {
+						subFolder = newFolder;
+					});
 				return subFolder;
 			} else {
 				return null;
@@ -298,48 +306,51 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		};
 
 		if (segments.length === 1) {
-			const directory = getDirectory(segments[0], true, true);
+			const directory = await getDirectory(segments[0], true, true);
 			if (directory != null)
 				return directory;
 		}
 
 		for (let i = 0; i < segments.length - 1; i++) {
 			const segment = segments[i];
-			currentDirectory = getDirectory(segment, i === 0, false);
+			currentDirectory = await getDirectory(segment, i === 0, false);
 		}
 
 		const lastSegment = segments.at(-1);
 		if (!lastSegment) {
 			return currentDirectory;
 		} else if (currentDirectory != null && currentDirectory.isFolder()) {
-			const folder = currentDirectory.findSubFolder(lastSegment);
+			const folder = await currentDirectory.findSubFolder(lastSegment);
 
-			if (folder != null) return folder;
+			if (folder != null)
+				return folder;
 
 			const { name, extension } = VirtualFile.splitId(lastSegment);
-			let file = currentDirectory.findFile(name, extension);
+			let file = await currentDirectory.findFile(name, extension);
 			if (file == null && createIfMissing)
-				currentDirectory.createFile(name, extension!, (newFile) => file = newFile);
+				await currentDirectory.createFile(name, extension!, (newFile) => {
+					file = newFile;
+				});
 			return file;
 		} else {
 			return null;
 		}
 	}
 
-	navigateToFolder(relativePath: string): VirtualFolder | null {
-		const target = this.navigate(relativePath);
+	async navigateToFolder(relativePath: string, createIfMissing = false): Promise<VirtualFolder | null> {
+		const target = await this.navigate(relativePath, createIfMissing);
 		return target !== null && target.isFolder() ? target : null;
 	}
 
-	navigateToFile(relativePath: string): VirtualFile | null {
-		const target = this.navigate(relativePath);
+	async navigateToFile(relativePath: string, createIfMissing = false): Promise<VirtualFile | null> {
+		const target = await this.navigate(relativePath, createIfMissing);
 		return target !== null && target.isFile() ? target : null;
 	}
 
 	/**
 	 * Opens this folder in file explorer.
 	 */
-	open(windowsManager: WindowsManager) {
+	override open(windowsManager: WindowsManager) {
 		if (this.isDeleted)
 			return;
 
@@ -352,31 +363,34 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	/**
 	 * Deletes this folder and all its files and sub-folders recursively.
 	 */
-	delete() {
+	override async delete() {
 		if (!this.canBeEdited)
 			return;
 
-		super.delete();
+		await super.delete();
 
 		const items = [
 			...this.files,
 			...this.subFolders,
 		];
 		
-		items.forEach((item) => {
-			item.delete();
-		});
+		await Promise.all(items.map(async (item) => {
+			await item.delete();
+		}));
 
-		this.confirmChanges();
+		await this.confirmChanges();
 	}
 
 	/**
 	 * Returns all files inside this folder.
 	 * @param showHidden - Whether to include hidden files.
 	 */
-	getFiles(showHidden = false): VirtualFile[] {
-		if (this.isDeleted) return [];
-		if (showHidden) return this.files;
+	// eslint-disable-next-line @typescript-eslint/require-await
+	async getFiles(showHidden = false): Promise<VirtualFile[]> {
+		if (this.isDeleted)
+			return [];
+		if (showHidden)
+			return this.files;
 
 		return this.files.filter(({ name }) => 
 			!name.startsWith(".")
@@ -387,9 +401,12 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	 * Returns all sub-folders inside this folder.
 	 * @param showHidden - Whether to include hidden folders.
 	 */
-	getSubFolders(showHidden = false): VirtualFolder[] {
-		if (this.isDeleted) return [];
-		if (showHidden) return this.subFolders;
+	// eslint-disable-next-line @typescript-eslint/require-await
+	async getSubFolders(showHidden = false): Promise<VirtualFolder[]> {
+		if (this.isDeleted)
+			return [];
+		if (showHidden)
+			return this.subFolders;
 
 		return this.subFolders.filter(({ name }) => 
 			!name.startsWith(".")
@@ -400,18 +417,18 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	 * Returns the amount of files and sub-folders inside this folder.
 	 * @param includeHidden - Whether to include hidden files and folders in the count.
 	 */
-	getItemCount(includeHidden = false): number {
-		const filesCount = this.getFiles(includeHidden).length;
-		const foldersCount = this.getSubFolders(includeHidden).length;
+	async getItemCount(includeHidden = false): Promise<number> {
+		const filesCount = (await this.getFiles(includeHidden)).length;
+		const foldersCount = (await this.getSubFolders(includeHidden)).length;
 
 		return filesCount + foldersCount;
 	}
 
-	isFolder(): this is VirtualFolder {
+	override isFolder(): this is VirtualFolder {
 		return true;
 	}
 
-	getIconUrl(): string {
+	override getIconUrl(): string {
 		if (this.isDeleted)
 			return super.getIconUrl();
 
@@ -422,7 +439,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		return skin.folderIcons.generic;
 	}
 
-	toJSON(): VirtualFolderJson | null {
+	override toJSON(): VirtualFolderJson | null {
 		const object: VirtualFolderJson | null = super.toJSON();
 
 		if (object == null)

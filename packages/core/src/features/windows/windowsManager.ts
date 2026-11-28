@@ -111,7 +111,7 @@ export class WindowsManager {
 			size,
 			position,
 			fullscreen,
-			options: options as object | undefined,
+			options: options ?? undefined,
 		};
 
 		this.focus(id);
@@ -137,11 +137,8 @@ export class WindowsManager {
 			}
 		}
 
-		if (file.extension == null)
-			return null;
-
 		const { appsConfig } = this.#systemManager;
-		const app = appsConfig.getAppByFileExtension(file.extension);
+		const app = appsConfig.getAppByFileExtension(file.extension ?? null);
 		if (app != null) {
 			return this.open(app.id, { file, ...options });
 		} else {

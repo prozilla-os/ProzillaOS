@@ -142,7 +142,7 @@ class ViApp extends TextEditorApp<ViMode> {
 		const shouldQuit = command.includes("q") || command === "x";
 
 		if (shouldSave)
-			this.saveFile();
+			await this.saveFile();
 
 		if (shouldQuit) {
 			this.exit();
@@ -156,13 +156,13 @@ class ViApp extends TextEditorApp<ViMode> {
 		await this.setMode(ViMode.Command);
 	}
 
-	protected override saveFile() {
+	protected override async saveFile() {
 		if (!this.args.length || this.fileName === "[No Name]") {
 			this.statusMessage = "No file name";
 			return false;
 		}
 
-		const saved = super.saveFile();
+		const saved = await super.saveFile();
 		if (saved)
 			this.statusMessage = "written";
 

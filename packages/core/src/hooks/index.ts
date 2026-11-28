@@ -5,6 +5,7 @@ export * from "./modals";
 export * from "./settings/settingsManagerContext";
 export * from "./settings/settings";
 export * from "./virtual-drive/virtualRootContext";
+export * from "./virtual-drive/virtualDrive";
 export * from "./windows/windowsManagerContext";
 export * from "./z-index/zIndex";
 export * from "./system/systemManagerContext";

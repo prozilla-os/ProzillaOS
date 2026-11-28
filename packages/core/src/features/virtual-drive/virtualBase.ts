@@ -48,34 +48,34 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		return this.name;
 	}
 
-	setName(name: string): this {
+	async setName(name: string): Promise<this> {
 		if (this.name === name || !this.canBeEdited)
 			return this;
 
 		this.name = name;
 		
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
-	setAlias(alias: string): this {
+	async setAlias(alias: string): Promise<this> {
 		if (this.alias === alias || !this.canBeEdited)
 			return this;;
 
 		this.alias = alias;
 		this.getRoot().addShortcut(alias, this as never);
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
-	setParent(parent: VirtualFolder): this {
+	async setParent(parent: VirtualFolder): Promise<this> {
 		if (this.parent === parent || !this.canBeEdited)
 			return this;
 
 		this.parent = parent;
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
@@ -87,13 +87,13 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		return this;
 	}
 
-	setIconUrl(iconUrl: string | null): this {
+	async setIconUrl(iconUrl: string | null): Promise<this> {
 		if (this.iconUrl === iconUrl || !this.canBeEdited)
 			return this;
 
 		this.iconUrl = iconUrl;
 
-		this.confirmChanges();
+		await this.confirmChanges();
 		return this;
 	}
 
@@ -123,7 +123,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 	/**
 	 * Tries to delete this item.
 	 */
-	delete() {
+	async delete() {
 		if (!this.canBeEdited)
 			return;
 
@@ -133,13 +133,13 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 			return;
 
 		if (this.isFolder() || this.isFile())
-			parent.remove(this);
+			await parent.remove(this);
 		this.isDeleted = true;
 
-		this.confirmChanges(parent.getRoot());
+		await this.confirmChanges(parent.getRoot());
 	}
 
-	confirmChanges(root?: VirtualRoot) {
+	async confirmChanges(root?: VirtualRoot) {
 		if (root == null) {
 			if (this.isDeleted)
 				return;
@@ -150,7 +150,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		if (root.loadedDefaultData)
 			this.editedByUser = true;
 
-		root.saveData();
+		await root.saveData();
 		this.emit(VirtualBase.UPDATE_EVENT);
 	}
 

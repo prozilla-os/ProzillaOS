@@ -1,10 +1,10 @@
-import { ChangeEventHandler, FC, KeyboardEventHandler, useCallback, useEffect, useState } from "react";
+import { ChangeEventHandler, FC, KeyboardEventHandler, useCallback, useEffect, useRef, useState } from "react";
 import styles from "./FileExplorer.module.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowUp, faCaretLeft, faCaretRight, faCircleInfo, faCog, faDesktop, faFileLines, faHouse, faImage, faPlus, faSearch, faTrash, faUpload } from "@fortawesome/free-solid-svg-icons";
 import { QuickAccessButton } from "./QuickAccessButton";
 import { ImportButton } from "./ImportButton";
-import { Actions, ClickAction, CODE_EXTENSIONS, DialogBox, DirectoryList, Divider, FileEventHandler, FolderEventHandler, ModalProps, ModalsConfig, OnSelectionChangeParams, useAlert, useContextMenu, useHistory, useSystemManager, useVirtualRoot, useWindowedModal, useWindowsManager, utilStyles, VirtualFile, VirtualFolder, VirtualFolderLink, VirtualRoot, WindowProps } from "@prozilla-os/core";
+import { Actions, ClickAction, CODE_EXTENSIONS, DialogBox, DirectoryList, Divider, FileEventHandler, FolderEventHandler, ModalProps, ModalsConfig, OnSelectionChangeParams, useAlert, useAsyncEffect, useContextMenu, useHistory, useSystemManager, useVirtualRoot, useWindowedModal, useWindowsManager, utilStyles, VirtualFile, VirtualFolder, VirtualFolderLink, VirtualRoot, WindowProps } from "@prozilla-os/core";
 import { SELECTOR_MODE } from "../constants/fileExplorer.const";
 import { FileProperties } from "./modals/file-properties/FileProperties";
 import { JSX } from "react/jsx-runtime";
@@ -25,14 +25,36 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 	const windowsManager = useWindowsManager();
 	const { windowsConfig } = useSystemManager();
 
-	const [currentDirectory, setCurrentDirectory] = useState<VirtualFolder | null>(virtualRoot ? virtualRoot.navigateToFolder(startPath ?? "~") : null);
-	const [path, setPath] = useState<string>(currentDirectory?.path ?? "");
+	const initialPath = startPath ?? "~";
+	const [currentDirectory, setCurrentDirectory] = useState<VirtualFolder | null>(null);
+	const [path, setPath] = useState(initialPath);
+	const { history, stateIndex, pushState, undo, redo, undoAvailable, redoAvailable } = useHistory<string>(initialPath);
 	const [showHidden] = useState(true);
-	const { history, stateIndex, pushState, undo, redo, undoAvailable, redoAvailable } = useHistory<string>(currentDirectory?.path ?? "");
 	const { alert } = useAlert();
+	const [countResult, setCountResult] = useState<{ directory: VirtualFolder; count: number } | null>(null);
+	const navigationId = useRef(0);
+
+	useEffect(() => {
+		if (currentDirectory == null)
+			return;
+
+		let active = true;
+		void currentDirectory.getItemCount(showHidden).then((count) => {
+			if (active)
+				setCountResult({ directory: currentDirectory, count });
+		});
+
+		return () => { active = false; };
+	}, [currentDirectory, showHidden]);
+
+
+	const showDirectory = useCallback((directory: VirtualFolder) => {
+		setCurrentDirectory(directory);
+		setPath(directory.root ? "/" : directory.path);
+	}, []);
 
 	const { openWindowedModal } = useWindowedModal();
-	const { onContextMenu: onContextMenuFile } = useContextMenu({ Actions: (props) =>
+	const { onContextMenu: onContextMenuFile } = useContextMenu<VirtualFile>({ Actions: (props) =>
 		<Actions {...props}>
 			<ClickAction label={!isSelector ? "Open" : "Select"} onTrigger={(_event, file) => {
 				if (isSelector) {
@@ -48,7 +70,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 				}}/>
 			}			
 			<ClickAction label="Delete" icon={faTrash} onTrigger={(_event, file) => {
-				(file as VirtualFile).delete();
+				void (file as VirtualFile).delete();
 			}}/>
 			<ClickAction label="Properties" icon={faCircleInfo} onTrigger={(_event, file) => {
 				openWindowedModal({
@@ -63,14 +85,14 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 	const { onContextMenu: onContextMenuFolder } = useContextMenu({ Actions: (props) =>
 		<Actions {...props}>
 			<ClickAction label="Open" onTrigger={(_event, folder) => {
-				changeDirectory((folder as VirtualFolderLink).linkedPath ?? (folder as VirtualFolder).name);
+				void changeDirectory((folder as VirtualFolderLink).linkedPath ?? (folder as VirtualFolder).name);
 			}}/>
 			{/* <ClickAction label={`Open in ${APP_NAMES.TERMINAL}`} icon={APP_ICONS.TERMINAL} onTrigger={(event, folder) => {
 				windowsManager?.open(APPS.TERMINAL, { startPath: (folder as VirtualFolder).path });
 			}}/> */}
 			<Divider/>
 			<ClickAction label="Delete" icon={faTrash} onTrigger={(_event, folder) => {
-				(folder as VirtualFolder).delete();
+				void (folder as VirtualFolder).delete();
 			}}/>
 		</Actions>,
 	});
@@ -82,30 +104,28 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 	// 	}
 	// });
 
-	const changeDirectory = useCallback((path: string, absolute = false) => {
-		if (currentDirectory == null)
-			absolute = true;
+	const changeDirectory = useCallback(async (path: string, absolute = false) => {
+		const id = ++navigationId.current;
+		const origin = absolute || currentDirectory == null ? virtualRoot : currentDirectory;
+		const directory = await origin?.navigate(path);
 
-		const directory = absolute ? virtualRoot?.navigate(path) : currentDirectory?.navigate(path);
+		if (id !== navigationId.current || !directory?.isFolder())
+			return;
 
-		if (directory != null) {
-			setCurrentDirectory(directory as VirtualFolder);
-			setPath(directory.root ? "/" : directory.path);
-			pushState(directory.path);
-		}
-	}, [currentDirectory, pushState, virtualRoot]);
+		showDirectory(directory);
+		pushState(directory.path);
+	}, [currentDirectory, pushState, showDirectory, virtualRoot]);
 
-	useEffect(() => {
+	useAsyncEffect(async (signal) => {
 		if (history.length === 0)
 			return;
 
-		const path = history[stateIndex];
-		const directory = virtualRoot?.navigate(path);
-		if (directory != null) {
-			setCurrentDirectory(directory as VirtualFolder);
-			setPath(directory.root ? "/" : directory.path);
-		}
-	}, [history, stateIndex, virtualRoot]);
+		const id = ++navigationId.current;
+		const directory = await virtualRoot?.navigate(history[stateIndex]);
+
+		if (!signal.aborted && id === navigationId.current && directory?.isFolder())
+			showDirectory(directory);
+	}, [history, stateIndex, showDirectory, virtualRoot]);
 
 	useEffect(() => {
 		type Error = { message: string };
@@ -130,35 +150,49 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 		setPath((event.target as HTMLInputElement).value);
 	};
 
-	const onKeyDown = (event: KeyboardEvent) => {
-		let value = (event.target as HTMLInputElement).value;
+	const onKeyDown = async (event: KeyboardEvent) => {
+		if (event.key !== "Enter")
+			return;
 
-		if (event.key === "Enter") {
-			if (value === "")
-				value = "~";
+		const value = (event.target as HTMLInputElement).value || "~";
+		const id = ++navigationId.current;
+		const directory = await virtualRoot?.navigate(value);
 
-			const directory = virtualRoot?.navigate(value);
+		if (id !== navigationId.current)
+			return;
 
-			if (directory == null) {
-				openWindowedModal({
-					title: "Error",
-					iconUrl: app?.iconUrl as string | undefined,
-					size: new Vector2(300, 150),
-					Modal: (props: JSX.IntrinsicAttributes & ModalProps) =>
-						<DialogBox {...props}>
-							<p>Invalid path: "{value}"</p>
-							<button data-type={ModalsConfig.DIALOG_CONTENT_TYPES.closeButton}>Ok</button>
-						</DialogBox>,
-				});
-				return;
-			} else if (directory.isFolder()) {
-				setCurrentDirectory(directory);
-				setPath(directory.root ? "/" : directory.path);
-			}
+		if (directory == null) {
+			openWindowedModal({
+				title: "Error",
+				iconUrl: app?.iconUrl as string | undefined,
+				size: new Vector2(300, 150),
+				Modal: (props: JSX.IntrinsicAttributes & ModalProps) =>
+					<DialogBox {...props}>
+						<p>Invalid path: "{value}"</p>
+						<button data-type={ModalsConfig.DIALOG_CONTENT_TYPES.closeButton}>Ok</button>
+					</DialogBox>,
+			});
+			return;
 		}
+
+		if (directory.isFolder())
+			showDirectory(directory);
 	};
 
-	const itemCount = currentDirectory?.getItemCount(showHidden) ?? 0;
+	useAsyncEffect(async (signal) => {
+		if (currentDirectory == null)
+			return;
+
+		const count = await currentDirectory.getItemCount(showHidden);
+
+		if (!signal.aborted)
+			setCountResult({ directory: currentDirectory, count });
+	}, [currentDirectory, showHidden]);
+
+	const itemCount = countResult?.directory === currentDirectory ? countResult.count : undefined;
+
+	if (!currentDirectory)
+		return;
 
 	return (
 		<div className={!isSelector ? styles.FileExplorer : `${styles.FileExplorer} ${styles.Selector}`}>
@@ -185,8 +219,8 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 					title="Up"
 					tabIndex={0}
 					className={styles.IconButton}
-					onClick={() => { changeDirectory(".."); }}
-					disabled={currentDirectory?.isRoot != null && currentDirectory.isRoot}
+					onClick={() => { void changeDirectory(".."); }}
+					disabled={currentDirectory.isRoot != null && currentDirectory.isRoot}
 				>
 					<FontAwesomeIcon icon={faArrowUp}/>
 				</button>
@@ -212,7 +246,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 							
 						// }
 					}}
-					disabled={!currentDirectory?.canBeEdited}
+					disabled={!currentDirectory.canBeEdited}
 				>
 					<FontAwesomeIcon icon={faPlus}/>
 				</button>
@@ -226,7 +260,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 					onKeyDown={onKeyDown as unknown as KeyboardEventHandler}
 					placeholder="Enter a path..."
 				/>
-				<ImportButton directory={currentDirectory!}/>
+				<ImportButton directory={currentDirectory}/>
 				<button title="Search" tabIndex={0} className={styles.IconButton}>
 					<FontAwesomeIcon icon={faSearch}/>
 				</button>
@@ -236,27 +270,27 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 			</div>
 			<div className={styles.Body}>
 				<div className={styles.Sidebar}>
-					<QuickAccessButton name={"Home"} onClick={() => { changeDirectory("~"); }} icon={faHouse}/>
-					<QuickAccessButton name={"Desktop"} onClick={() => { changeDirectory("~/Desktop"); }} icon={faDesktop}/>
-					<QuickAccessButton name={"Images"} onClick={() => { changeDirectory("~/Pictures"); }} icon={faImage}/>
-					<QuickAccessButton name={"Documents"} onClick={() => { changeDirectory("~/Documents"); }} icon={faFileLines}/>
+					<QuickAccessButton name={"Home"} onClick={() => { void changeDirectory("~"); }} icon={faHouse}/>
+					<QuickAccessButton name={"Desktop"} onClick={() => { void changeDirectory("~/Desktop"); }} icon={faDesktop}/>
+					<QuickAccessButton name={"Images"} onClick={() => { void changeDirectory("~/Pictures"); }} icon={faImage}/>
+					<QuickAccessButton name={"Documents"} onClick={() => { void changeDirectory("~/Documents"); }} icon={faFileLines}/>
 				</div>
 				<DirectoryList
-					directory={currentDirectory!} 
+					directory={currentDirectory} 
 					id="main"
 					className={styles.Main}
 					showHidden={showHidden}
 					onOpenFile={(event, file) => {
 						event.preventDefault();
 						if (isSelector)
-							return void onSelectionFinish?.({ files: [file.id], directory: currentDirectory! });
+							return void onSelectionFinish?.({ files: [file.id], directory: currentDirectory });
 						const options: Record<string, string> = {};
 						if (file.extension === "md" || file.extension != null && CODE_EXTENSIONS.includes(file.extension))
 							options.mode = "view";
 						windowsManager?.openFile(file, options);
 					}}
 					onOpenFolder={(_event, folder) => {
-						changeDirectory((folder as VirtualFolderLink).linkedPath ?? folder.name);
+						void changeDirectory((folder as VirtualFolderLink).linkedPath ?? folder.name);
 					}}
 					onContextMenuFile={onContextMenuFile as unknown as FileEventHandler}
 					onContextMenuFolder={onContextMenuFolder as unknown as FolderEventHandler}
@@ -267,10 +301,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 			{!isSelector
 				? <span className={styles.Footer}>
 					<p className={utilStyles.TextLight}>
-						{itemCount === 1
-							? itemCount + " item"
-							: itemCount + " items"
-						}
+						{itemCount != null && `${itemCount} ${itemCount === 1 ? "item" : "items"}`}
 					</p>
 				</span>
 				: Footer && <div className={styles.Footer}>

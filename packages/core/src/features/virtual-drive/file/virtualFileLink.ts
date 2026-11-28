@@ -10,14 +10,16 @@ export interface VirtualFileLinkJson extends VirtualFileJson {
  */
 export class VirtualFileLink extends VirtualFile {
 	linkedPath?: string;
+	#isValid = false;
 
 	constructor(name: string, linkedFile?: VirtualFile) {
 		super(name);
-		this.linkedFile = linkedFile;
+		this.setLinkedFile(linkedFile ?? null);
 	}
 
-	setLinkedFile(file: VirtualFile | null): VirtualFileLink {
+	setLinkedFile(file: VirtualFile | null): this {
 		this.linkedFile = file;
+		this.#isValid = file !== null;
 
 		if (file !== null) {
 			this.linkedPath = file.path;
@@ -29,11 +31,11 @@ export class VirtualFileLink extends VirtualFile {
 		return this;
 	}
 
-	setLinkedPath(path: string): VirtualFileLink {
+	async setLinkedPath(path: string): Promise<this> {
 		if (this.linkedFile && this.linkedFile.path === path)
 			return this;
 
-		const target = this.parent?.navigate(path);
+		const target = await this.parent?.navigate(path);
 
 		if (target instanceof VirtualFile) {
 			this.setLinkedFile(target);
@@ -41,19 +43,16 @@ export class VirtualFileLink extends VirtualFile {
 			this.linkedFile = null;
 		}
 
+		this.#isValid = !this.linkedPath || this.linkedFile != null;
+
 		return this;
 	}
 
 	isValid(): boolean {
-		if (!this.linkedPath)
-			return false;
-
-		this.setLinkedPath(this.linkedPath);
-
-		return this.linkedFile != null;
+		return this.#isValid;
 	}
 
-	toJSON(): VirtualFileLinkJson | null {
+	override toJSON(): VirtualFileLinkJson | null {
 		if (this.linkedPath == null)
 			return null;
 
@@ -65,44 +64,45 @@ export class VirtualFileLink extends VirtualFile {
 		return object;
 	}
 
-	isLink(): this is VirtualFileLink {
+	override isLink(): this is VirtualFileLink {
 		return true;
 	}
 
 	// Point certain methods to linked file
 
-	setAlias(...args: Parameters<VirtualFile["setAlias"]>) {
+	override async setAlias(...args: Parameters<VirtualFile["setAlias"]>) {
 		if (this.isValid())
-			this.linkedFile?.setAlias(...args);
+			await this.linkedFile?.setAlias(...args);
 		return this;
 	}
 
-	setSource(...args: Parameters<VirtualFile["setSource"]>) {
+	override async setSource(...args: Parameters<VirtualFile["setSource"]>) {
 		if (this.isValid())
-			this.linkedFile?.setSource(...args);
+			await this.linkedFile?.setSource(...args);
 		return this;
 	}
 
-	setContent(...args: Parameters<VirtualFile["setContent"]>) {
+	override async write(...args: Parameters<VirtualFile["write"]>) {
 		if (this.isValid())
-			this.linkedFile?.setContent(...args);
+			await this.linkedFile?.write(...args);
 		return this;
 	}
 
-	get id() {
+	override get id() {
 		return this.isValid() ? this.linkedFile?.id ?? "" : "";
 	}
 
-	open(...args: Parameters<VirtualFile["open"]>): ReturnType<VirtualFile["open"]>  {
+	override open(...args: Parameters<VirtualFile["open"]>): ReturnType<VirtualFile["open"]>  {
 		if (this.isValid()) return this.linkedFile?.open(...args) as ReturnType<VirtualFile["open"]>;
 		return null;
 	}
 
-	async read(...args: Parameters<VirtualFile["read"]>): Promise<string | null | undefined>  {
-		if (this.isValid())	return await this.linkedFile?.read(...args);
+	override async read(...args: Parameters<VirtualFile["read"]>): Promise<string | null | undefined>  {
+		if (this.isValid())
+			return await this.linkedFile?.read(...args);
 	}
 
-	getIconUrl(...args: Parameters<VirtualFile["getIconUrl"]>): ReturnType<VirtualFile["getIconUrl"]>  {
+	override getIconUrl(...args: Parameters<VirtualFile["getIconUrl"]>): ReturnType<VirtualFile["getIconUrl"]>  {
 		const { skin } = this.getRoot().systemManager;
 		const defaultIconUrl = skin.fileIcons.generic;
 

@@ -1,3 +1,4 @@
+import { MaybePromise } from "@prozilla-os/shared";
 import { VirtualDriveStorage, VirtualRoot } from "../../virtual-drive";
 
 export interface VirtualDriveConfigOptions {
@@ -80,7 +81,7 @@ export interface VirtualDriveConfigOptions {
 		 */
 		includeScriptsFolder?: boolean;
 
-		loadData?: (virtualRoot: VirtualRoot) => void;
+		loadData?: (virtualRoot: VirtualRoot) => MaybePromise<void>;
 	};
 }
 

@@ -69,7 +69,7 @@ export const uniq = new Command()
 		const path = args[0];
 
 		if (path && path !== "-") {
-			const target = workingDirectory.navigate(path);
+			const target = await workingDirectory.navigate(path);
 
 			if (!target)
 				return Shell.writeError(stderr, this.name, `${path}: ${Shell.INVALID_PATH_ERROR}`);

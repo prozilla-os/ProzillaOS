@@ -34,15 +34,15 @@ export class ChipsManager {
 		}),
 	};
 
-	static saveCircuit(circuit: Circuit, virtualFolder: VirtualFolder) {
-		virtualFolder.createFile(circuit.name, "json", (file) => {
-			file.setContent(circuit.toString());
+	static async saveCircuit(circuit: Circuit, virtualFolder: VirtualFolder) {
+		await virtualFolder.createFile(circuit.name, "json", async (file) => {
+			await file.write(circuit.toString());
 		});
 	}
 
-	static loadCircuit(circuit: Circuit, virtualFolder: VirtualFolder) {
+	static async loadCircuit(circuit: Circuit, virtualFolder: VirtualFolder) {
 		circuit.reset();
-		const virtualFile = virtualFolder.findFile(circuit.name, "json");
+		const virtualFile = await virtualFolder.findFile(circuit.name, "json");
 
 		if (virtualFile == null)
 			return;

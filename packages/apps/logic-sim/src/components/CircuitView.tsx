@@ -32,11 +32,11 @@ export function CircuitView({ app }: CircuitViewProps) {
 				<ClickAction label="New" onTrigger={() => { circuit.reset(); }}/>
 				<ClickAction label="Save" onTrigger={() => {
 					if (virtualFolder != null)
-						ChipsManager.saveCircuit(circuit, virtualFolder);
+						void ChipsManager.saveCircuit(circuit, virtualFolder);
 				}}/>
 				<ClickAction label="Load" onTrigger={() => {
 					if (virtualFolder != null)
-						ChipsManager.loadCircuit(circuit, virtualFolder);
+						void ChipsManager.loadCircuit(circuit, virtualFolder);
 				}}/>
 			</DropdownAction>
 			<DropdownAction label="Add" showOnHover={false}>

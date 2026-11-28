@@ -14,11 +14,11 @@ interface MarkdownLinkProps extends MarkdownProps {
 export function MarkdownLink({ href, children, windowsManager, currentFile, setCurrentFile, app, ...props }: MarkdownLinkProps) {
 	const { openWindowedModal } = useWindowedModal();
 
-	const onClick = (event: MouseEvent) => {
+	const onClick = async (event: MouseEvent) => {
 		event.preventDefault();
 
 		if (!href.startsWith("http://") && !href.startsWith("https://")) {
-			const target = currentFile.parent?.navigate(href);
+			const target = await currentFile.parent?.navigate(href);
 			if (target != null) {
 				if (target.isFile()) {
 					setCurrentFile(target);
@@ -46,7 +46,7 @@ export function MarkdownLink({ href, children, windowsManager, currentFile, setC
 		<Actions {...props}>
 			<TextDisplay>{removeUrlProtocol(href)}</TextDisplay>
 			<ClickAction label="Open link" icon={faExternalLink} onTrigger={(event) => {
-				onClick(event as MouseEvent);
+				void onClick(event as MouseEvent);
 			}}/>
 			<ClickAction label="Copy link" icon={faClipboard} onTrigger={() => {
 				copyToClipboard(href);

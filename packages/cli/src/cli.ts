@@ -32,7 +32,7 @@ program
 	.option("-c", posh?.getOption("c")?.description)
 	.version(version, "-v, --version")
 	.action(async (options) => {
-		const shell = new HeadlessShell();
+		const shell = await HeadlessShell.create();
 
 		let exitCode: number;
 		if (options.c) {

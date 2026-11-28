@@ -37,7 +37,7 @@ export class FileOutputStream extends Stream {
 		});
 
 		this.on(Stream.END_EVENT, () => {
-			this.file.setContent(this.writeBuffer);
+			void this.file.write(this.writeBuffer);
 		});
 	}
 }

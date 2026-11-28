@@ -7,13 +7,13 @@ export const rm = new Command()
 	.setManual({
 		purpose: "Remove a file",
 	})
-	.setExecute(function(this: Command, args, { workingDirectory, stderr }) {
+	.setExecute(async function(this: Command, args, { workingDirectory, stderr }) {
 		const fileId = args[0];
 		const { name, extension } = VirtualFile.splitId(fileId);
 		
-		const file = workingDirectory.findFile(name, extension);
+		const file = await workingDirectory.findFile(name, extension);
 		if (!file)
 			return Shell.writeError(stderr, this.name, `${fileId}: No such file`);
 		
-		file.delete();
+		await file.delete();
 	});

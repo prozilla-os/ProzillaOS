@@ -1,14 +1,14 @@
 import { assert, expect } from "vitest";
 import { VirtualRoot } from "../../../src/features";
 import { MockSystemManager } from "../system/system.utils";
-import { MockVirtualRoot } from "./virtualDrive.utils";
 import { test } from "../..";
 
 let mockVirtualRoot: VirtualRoot | null = null;
 
-test.beforeEach(() => {
+test.beforeEach(async () => {
 	const mockSystemManager = new MockSystemManager();
-	mockVirtualRoot = new MockVirtualRoot(mockSystemManager);
+	mockVirtualRoot = new VirtualRoot(mockSystemManager);
+	await mockVirtualRoot.init();
 });
 
 test("path", () => {

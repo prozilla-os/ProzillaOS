@@ -227,17 +227,17 @@ export class ShellEnvironment {
 	 * @param path - The colon-separated list of directories.
 	 * @returns All folders in the list.
 	 */
-	public getPathFolders(path: string | undefined = this.path): VirtualFolder[] {
+	public async getPathFolders(path: string | undefined = this.path): Promise<VirtualFolder[]> {
 		if (path === undefined)
 			return [];
 
 		const folders: VirtualFolder[] = [];
-		for (const entry of path.split(ShellEnvironment.PATH_SEPARATOR)) {
-			const folder = this.#workingDirectory.navigateToFolder(entry === "" ? "." : entry);
+		await Promise.all(path.split(ShellEnvironment.PATH_SEPARATOR).map(async (entry) => {
+			const folder = await this.#workingDirectory.navigateToFolder(entry === "" ? "." : entry);
 
 			if (folder && !folders.includes(folder))
 				folders.push(folder);
-		}
+		}));
 
 		return folders;
 	}

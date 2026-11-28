@@ -217,15 +217,14 @@ export class Shell {
 
 	static readonly POSHRC_PATH = "~/.poshrc";
 
-	constructor(config: ShellConfig) {
+	constructor(config: ShellConfig, workingDirectory: VirtualFolder, homeDirectory: VirtualFolder | null = null) {
 		this.config = config;
-		const workingDirectory = config.virtualRoot.navigateToFolder(config.path ?? "~") ?? config.virtualRoot;
 			
 		this.env = new ShellEnvironment({
 			[ShellEnvironment.USER]: USERNAME,
 			[ShellEnvironment.HOSTNAME]: HOSTNAME,
 			[ShellEnvironment.PROMPT]: `${Ansi.cyan("\\u@\\h")}:${Ansi.blue("\\w")}$ `,
-			[ShellEnvironment.HOME]: config.virtualRoot.navigateToFolder("~")?.absolutePath ?? "~",
+			[ShellEnvironment.HOME]: homeDirectory?.absolutePath ?? "~",
 			[ShellEnvironment.WORKING_DIRECTORY]: workingDirectory.root ? "/" : workingDirectory.path,
 			[ShellEnvironment.PREVIOUS_WORKING_DIRECTORY]: workingDirectory.root ? "/" : workingDirectory.path,
 			[ShellEnvironment.SHELL]: Shell.NAME,
@@ -277,7 +276,7 @@ export class Shell {
 	}
 
 	public async loadPoshrc() {
-		const poshrc = this.config.virtualRoot.navigateToFile(Shell.POSHRC_PATH);
+		const poshrc = await this.config.virtualRoot.navigateToFile(Shell.POSHRC_PATH);
 		if (poshrc != null)
 			await this.interpreter.execute(poshrc);
 	}
@@ -323,7 +322,7 @@ export class Shell {
 
 		if (key === "Tab") {
 			event.preventDefault();
-			this.autoComplete();
+			void this.autoComplete();
 		} else if (key === "Enter") {
 			await this.run(this.state.line);
 		} else if (key === "ArrowUp") {
@@ -573,7 +572,7 @@ export class Shell {
 	 * Calculates possible completions for the current input based on commands and file paths.
 	 * @returns An array of string suggestions.
 	 */
-	public getCompletions() {
+	public async getCompletions() {
 		const words = this.state.line.split(" ");
 		const lastWord = words.at(-1) ?? "";
 		const isFirstWord = words.length <= 1;
@@ -592,9 +591,9 @@ export class Shell {
 			const searchTerm = pathParts.pop() ?? "";
 			const path = pathParts.join("/") || (lastWord.startsWith("/") ? "/" : ".");
 
-			const directory = this.state.workingDirectory.navigateToFolder(path);
+			const directory = await this.state.workingDirectory.navigateToFolder(path);
 			if (directory) {
-				const entries = [...directory.getSubFolders(true), ...directory.getFiles(true)];
+				const entries = [...await directory.getSubFolders(true), ...await directory.getFiles(true)];
 				const pathCompletions = entries
 					.map((entry) => entry.id + (entry.isFolder() ? "/" : ""))
 					.filter((id) => id.startsWith(searchTerm));
@@ -610,8 +609,8 @@ export class Shell {
 	 * Performs an auto-completion action. If one match is found, it completes the line. 
 	 * If multiple are found, it lists them in the history.
 	 */
-	public autoComplete() {
-		const completions = this.getCompletions();
+	public async autoComplete() {
+		const completions = await this.getCompletions();
 		if (!completions.length)
 			return;
 
@@ -704,7 +703,7 @@ export class Shell {
 				continue;
 			}
 
-			const target = workingDirectory.navigate(path);
+			const target = await workingDirectory.navigate(path);
 
 			if (!target) {
 				exitCode = await Shell.writeError(stderr, commandName, `${path}: ${Shell.INVALID_PATH_ERROR}`);

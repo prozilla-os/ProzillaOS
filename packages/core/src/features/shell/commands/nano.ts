@@ -51,7 +51,7 @@ class NanoApp extends TextEditorApp<NanoMode> {
 
 		switch (data) {
 			case ANSI.input.ctrlO:
-				this.saveFile();
+				await this.saveFile();
 				break;
 			case ANSI.input.ctrlX:
 				this.exit();
@@ -92,13 +92,13 @@ class NanoApp extends TextEditorApp<NanoMode> {
 		await this.emitAsync(TerminalUIApp.RENDER_EVENT);
 	}
 
-	protected override saveFile() {
+	protected override async saveFile() {
 		if (!this.args.length) {
 			this.statusMessage = "File Name to Write: " + this.fileName;
 			return false;
 		}
 
-		const saved = super.saveFile();
+		const saved = await super.saveFile();
 		if (saved)
 			this.statusMessage = `[ Wrote ${this.lines.length} lines ]`;
 

@@ -2,9 +2,9 @@ import { expect } from "vitest";
 import { MockVirtualFile, MockVirtualFolder } from "./virtualDrive.utils";
 import { test } from "../..";
 
-test("toJSON()", () => {
+test("toJSON()", async () => {
 	const mockVirtualFolderEmpty = new MockVirtualFolder("foo");
-	mockVirtualFolderEmpty.confirmChanges();
+	await mockVirtualFolderEmpty.confirmChanges();
 	expect(mockVirtualFolderEmpty.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,
@@ -12,7 +12,7 @@ test("toJSON()", () => {
 
 	const mockVirtualFile = new MockVirtualFile("bar");
 	const mockVirtualFolderWithFile = new MockVirtualFolder("foo");
-	mockVirtualFolderWithFile.addFile(mockVirtualFile);
+	await mockVirtualFolderWithFile.addFile(mockVirtualFile);
 	expect(mockVirtualFolderWithFile.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,
@@ -23,7 +23,7 @@ test("toJSON()", () => {
 
 	const mockVirtualFolder = new MockVirtualFolder("bar");
 	const mockVirtualFolderWithSubFolder = new MockVirtualFolder("foo");
-	mockVirtualFolderWithSubFolder.addFolder(mockVirtualFolder);
+	await mockVirtualFolderWithSubFolder.addFolder(mockVirtualFolder);
 	expect(mockVirtualFolderWithSubFolder.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,
@@ -33,7 +33,8 @@ test("toJSON()", () => {
 	});
 
 	const mockVirtualFolderWithFileAndSubFolder = new MockVirtualFolder("foo");
-	mockVirtualFolderWithFileAndSubFolder.addFile(mockVirtualFile).addFolder(mockVirtualFolder);
+	await mockVirtualFolderWithFileAndSubFolder.addFile(mockVirtualFile);
+	await mockVirtualFolderWithFileAndSubFolder.addFolder(mockVirtualFolder);
 	expect(mockVirtualFolderWithFileAndSubFolder.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,

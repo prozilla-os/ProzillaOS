@@ -1,4 +1,4 @@
-import { SystemManager, VirtualBase, VirtualFile, VirtualFolder, VirtualRoot } from "../../../src/features";
+import { VirtualBase, VirtualFile, VirtualFolder, VirtualRoot } from "../../../src/features";
 
 export class MockVirtualFile extends VirtualFile {
 
@@ -6,7 +6,8 @@ export class MockVirtualFile extends VirtualFile {
 		super(name, extension);
 	}
 
-	override confirmChanges(_root?: VirtualRoot): void {
+	// eslint-disable-next-line @typescript-eslint/require-await
+	override async confirmChanges(_root?: VirtualRoot) {
 		this.editedByUser = true;
 		this.emit(VirtualBase.UPDATE_EVENT);
 	}
@@ -18,17 +19,9 @@ export class MockVirtualFolder extends VirtualFolder {
 		super(name, type);
 	}
 
-	override confirmChanges(_root?: VirtualRoot): void {
+	// eslint-disable-next-line @typescript-eslint/require-await
+	override async confirmChanges(_root?: VirtualRoot) {
 		this.editedByUser = true;
 		this.emit(VirtualBase.UPDATE_EVENT);
 	}
-}
-
-export class MockVirtualRoot extends VirtualRoot {
-
-	constructor(systemManager: SystemManager) {
-		super(systemManager);
-		this.init();
-	}
-
 }

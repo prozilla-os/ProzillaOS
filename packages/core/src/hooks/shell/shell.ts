@@ -2,8 +2,14 @@ import { Shell, ShellConfig, ShellState } from "../../features";
 import { useVirtualRoot } from "../virtual-drive/virtualRootContext";
 import { useSystemManager } from "../system/systemManagerContext";
 import { useSettingsManager } from "../settings/settingsManagerContext";
-import { useSingleton } from "../_utils/singleton";
-import { Snapshot, useSnapshot } from "valtio";
+import { useAsyncSingleton } from "../_utils/singleton";
+import { proxy, Snapshot, useSnapshot } from "valtio";
+import { useCallback } from "react";
+
+// Hooks can not be called conditionally and shell may be null,
+// so we need a fallback state to give to the `useSnapshot` hook so it stays happy,
+// but it never actually gets used because state only gets returned when shell is not null.
+const FALLBACK_STATE = proxy({}) as ShellState;
 
 /**
  * A hook that initializes and manages a Shell instance within a React component.
@@ -26,23 +32,32 @@ export function useShell({
 	input,
 	exit,
 	sizeRef,
-}: Pick<ShellConfig, "app" | "path" | "input" | "exit" | "sizeRef">): [Shell, Snapshot<ShellState>] {
+}: Pick<ShellConfig, "app" | "path" | "input" | "exit" | "sizeRef">): [Shell, Snapshot<ShellState>] | [null, null] {
 	const virtualRoot = useVirtualRoot();
 	const systemManager = useSystemManager();
 	const settingsManager = useSettingsManager();
 
-	const shell = useSingleton(() => new Shell({
-		app,
-		path,
-		input,
-		virtualRoot: virtualRoot!,
-		systemManager,
-		settingsManager: settingsManager!,
-		exit,
-		sizeRef,
-	}));
+	const createShell = useCallback(async () => {
+		if (!virtualRoot || !settingsManager)
+			return null;
 
-	const state = useSnapshot(shell.state);
+		const workingDirectory = await virtualRoot.navigateToFolder(path ?? "~") ?? virtualRoot;
+		const homeDirectory = await virtualRoot.navigateToHome();
 
-	return [shell, state];
+		return new Shell({
+			app,
+			path,
+			input,
+			virtualRoot,
+			systemManager,
+			settingsManager,
+			exit,
+			sizeRef,
+		}, workingDirectory, homeDirectory);
+	}, [virtualRoot, systemManager, settingsManager]);
+
+	const shell = useAsyncSingleton(createShell);
+	const state = useSnapshot(shell?.state ?? FALLBACK_STATE);
+
+	return shell ? [shell, state] : [null, null];
 }

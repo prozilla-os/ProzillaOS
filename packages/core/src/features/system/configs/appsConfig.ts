@@ -136,15 +136,17 @@ export class AppsConfig extends EventEmitter<AppsConfigEvents> {
 	/**
 	 * Get the app associated with a file extension.
 	 */
-	getAppByFileExtension(fileExtension: string): App | null {
+	getAppByFileExtension(fileExtension: string | null): App | null {
 		let resultApp: App | null = null;
 
-		this.installedApps.forEach((app) => {
-			if (resultApp == null && app.associatedExtensions.includes(fileExtension)) {
-				resultApp = app;
-				return;
-			}
-		});
+		if (fileExtension !== null) {
+			this.installedApps.forEach((app) => {
+				if (resultApp == null && app.associatedExtensions.includes(fileExtension)) {
+					resultApp = app;
+					return;
+				}
+			});
+		}
 
 		// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 		return resultApp ?? this.getAppByRole(AppsConfig.APP_ROLES.textEditor);

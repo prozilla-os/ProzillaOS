@@ -5,12 +5,12 @@ export const mkdir = new Command()
 		purpose: "Create a directory",
 	})
 	.setRequireArgs(true)
-	.setExecute(function(args, { workingDirectory }) {
+	.setExecute(async function(args, { workingDirectory }) {
 		const name = args[0];
 	
-		if (workingDirectory.findSubFolder(name))
+		if (await workingDirectory.findSubFolder(name))
 			return;
 	
-		workingDirectory.createFolder(name);
+		await workingDirectory.createFolder(name);
 		return;
 	});
