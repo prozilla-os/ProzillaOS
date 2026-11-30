@@ -5,6 +5,7 @@ import { VirtualFolderLink } from ".";
 import { VirtualFile, VirtualFileLink } from "../file";
 import { AppsConfig } from "../../system/configs";
 import { MaybePromise, removeFromArray } from "@prozilla-os/shared";
+import { VirtualRoot } from "../root/virtualRoot";
 
 export interface VirtualFolderJson extends VirtualBaseJson {
 	fls?: VirtualFileJson[];
@@ -16,9 +17,9 @@ export interface VirtualFolderJson extends VirtualBaseJson {
  */
 export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> extends VirtualBase<E> {
 	/** The folders inside this folder. */
-	subFolders: (VirtualFolder | VirtualFolderLink)[];
+	protected subFolders: (VirtualFolder | VirtualFolderLink)[];
 	/** The files inside this folder. */
-	files: (VirtualFile | VirtualFileLink)[];
+	protected files: (VirtualFile | VirtualFileLink)[];
 	/**
 	 * The type of this folder.
 	 * @default VirtualFolder.TYPE.general
@@ -35,10 +36,9 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		this.subFolders = [];
 		this.files = [];
 		this.type = type ?? VirtualFolder.TYPE.general;
-	}
 
-	override async setAlias(alias: string): Promise<this> {
-		return await super.setAlias(alias);
+		if (!VirtualRoot.isValidFolderName(name))
+			throw new Error(`Invalid file name: ${name}`);
 	}
 
 	/**
@@ -52,7 +52,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	 * Returns true if this folder contains a folder matching a name.
 	 */
 	async hasFolder(name: string) {
-		return await this.findSubFolder(name) !== null;
+		return await this.findFolder(name) !== null;
 	}
 
 	/**
@@ -81,13 +81,13 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	/**
 	 * Finds and returns a folder inside this folder matching a name.
 	 */
-	async findSubFolder(name: string): Promise<VirtualFolder | null> {
+	async findFolder(name: string): Promise<VirtualFolder | null> {
 		if (this.isDeleted)
 			return null;
 
 		let result: VirtualFolder | null = null;
 
-		await this.getSubFolders(true).then((folders) => {
+		await this.getFolders(true).then((folders) => {
 			for (const folder of folders) {
 				if (folder.name === name || folder.alias && folder.alias === name) {
 					result = folder;
@@ -99,13 +99,15 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		return result;
 	}
 
-	async addFile(file: VirtualFile, confirmChanges = true): Promise<this> {
+	addFile(file: VirtualFile, commit: false): this
+	addFile(file: VirtualFile, commit?: true): Promise<this>
+	addFile(file: VirtualFile, commit = true): MaybePromise<this> {
 		this.files.push(file);
-		if (confirmChanges) {
-			await file.setParent(this);
-		} else {
-			file.parent = this;
-		}
+
+		if (commit)
+			return file.setParent(this).then(() => this);
+
+		file.parent = this;
 		return this;
 	}
 
@@ -119,26 +121,11 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		let newFile = await this.findFile(name, extension);
 		if (newFile == null) {
 			newFile = new VirtualFile(name, extension);
-			await this.addFile(newFile, false);
+			this.addFile(newFile, false);
 		}
 		await callback?.(newFile);
 
-		await newFile.confirmChanges();
-		return this;
-	}
-
-	/**
-	 * Creates files based on an array of objects with file names and extensions.
-	 */
-	async createFiles(files: { name: string; extension: string; }[]): Promise<this> {
-		if (!this.canBeEdited)
-			return this;
-
-		await Promise.all(files.map(async ({ name, extension }) => {
-			await this.createFile(name, extension);
-		}));
-
-		await this.confirmChanges();
+		await newFile.commit();
 		return this;
 	}
 
@@ -157,32 +144,19 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		}
 		await callback?.(newFile);
 
-		await newFile.confirmChanges();
+		await newFile.commit();
 		return this;
 	}
 
-	/**
-	 * Creates file links based on an array of objects with file names and extensions.
-	 */
-	async createFileLinks(fileLinks: { name: string; }[]): Promise<this> {
-		if (!this.canBeEdited)
-			return this;
-
-		await Promise.all(fileLinks.map(async ({ name }) => {
-			await this.createFileLink(name);
-		}));
-
-		await this.confirmChanges();
-		return this;
-	}
-
-	async addFolder(folder: VirtualFolder, confirmChanges = true): Promise<this> {
+	addFolder(folder: VirtualFolder, commit: false): this
+	addFolder(folder: VirtualFolder, commit?: true): Promise<this>
+	addFolder(folder: VirtualFolder, commit = true): MaybePromise<this> {
 		this.subFolders.push(folder);
-		if (confirmChanges) {
-			await folder.setParent(this);
-		} else {
-			folder.parent = this;
-		}
+
+		if (commit)
+			return folder.setParent(this).then(() => this);
+
+		folder.parent = this;
 		return this;
 	}
 
@@ -193,29 +167,14 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		if (!this.canBeEdited)
 			return this;
 
-		let newFolder = await this.findSubFolder(name);
+		let newFolder = await this.findFolder(name);
 		if (newFolder == null) {
 			newFolder = new VirtualFolder(name);
-			await this.addFolder(newFolder, false);
+			this.addFolder(newFolder, false);
 		}
 		await callback?.(newFolder);
 		
-		await newFolder.confirmChanges();
-		return this;
-	}
-
-	/**
-	 * Creates folders based on an array of folder names.
-	 */
-	async createFolders(names: string[]): Promise<this> {
-		if (!this.canBeEdited)
-			return this;
-
-		await Promise.all(names.map(async (name) => {
-			await this.createFolder(name);
-		}));
-
-		await this.confirmChanges();
+		await newFolder.commit();
 		return this;
 	}
 
@@ -226,7 +185,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		if (!this.canBeEdited)
 			return this;
 
-		let newFolder: VirtualFolder | VirtualFolderLink | null = await this.findSubFolder(name);
+		let newFolder: VirtualFolder | VirtualFolderLink | null = await this.findFolder(name);
 		if (newFolder == null) {
 			newFolder = new VirtualFolderLink(name);
 			this.subFolders.push(newFolder);
@@ -234,22 +193,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		}
 		await callback?.(newFolder);
 		
-		await newFolder.confirmChanges();
-		return this;
-	}
-
-	/**
-	 * Creates folder links based on an array of folder names.
-	 */
-	async createFolderLinks(names: string[]): Promise<this> {
-		if (!this.canBeEdited)
-			return this;
-
-		await Promise.all(names.map(async (name) => {
-			await this.createFolder(name);
-		}));
-
-		await this.confirmChanges();
+		await newFolder.commit();
 		return this;
 	}
 
@@ -268,8 +212,8 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 			removeFromArray(child, this.subFolders);
 		}
 
-		await child.confirmChanges(this.getRoot());
-		this.emit(VirtualBase.UPDATE_EVENT);
+		await child.commit(this.getRoot());
+		this.emit(VirtualBase.COMMIT_EVENT);
 		return this;
 	}
 
@@ -290,11 +234,11 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 			} else if (isFirst && Object.keys(this.getRoot().shortcuts).includes(name)) {
 				return this.getRoot().shortcuts[name];
 			} else if (name === ".") {
-				return this;
+				return currentDirectory;
 			} else if (name === "..") {
 				return currentDirectory?.parent ?? null;
 			} else if (currentDirectory?.isFolder()) {
-				let subFolder = await currentDirectory.findSubFolder(name);
+				let subFolder = await currentDirectory.findFolder(name);
 				if (subFolder == null && createIfMissing && !isLast)
 					await currentDirectory.createFolder(name, (newFolder) => {
 						subFolder = newFolder;
@@ -320,7 +264,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		if (!lastSegment) {
 			return currentDirectory;
 		} else if (currentDirectory != null && currentDirectory.isFolder()) {
-			const folder = await currentDirectory.findSubFolder(lastSegment);
+			const folder = await currentDirectory.findFolder(lastSegment);
 
 			if (folder != null)
 				return folder;
@@ -328,7 +272,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 			const { name, extension } = VirtualFile.splitId(lastSegment);
 			let file = await currentDirectory.findFile(name, extension);
 			if (file == null && createIfMissing)
-				await currentDirectory.createFile(name, extension!, (newFile) => {
+				await currentDirectory.createFile(name, extension, (newFile) => {
 					file = newFile;
 				});
 			return file;
@@ -366,19 +310,11 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	override async delete() {
 		if (!this.canBeEdited)
 			return;
-
-		await super.delete();
-
-		const items = [
+		await Promise.all([
 			...this.files,
 			...this.subFolders,
-		];
-		
-		await Promise.all(items.map(async (item) => {
-			await item.delete();
-		}));
-
-		await this.confirmChanges();
+		].map((item) => item.delete()));
+		await super.delete();
 	}
 
 	/**
@@ -402,7 +338,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	 * @param showHidden - Whether to include hidden folders.
 	 */
 	// eslint-disable-next-line @typescript-eslint/require-await
-	async getSubFolders(showHidden = false): Promise<VirtualFolder[]> {
+	async getFolders(showHidden = false): Promise<VirtualFolder[]> {
 		if (this.isDeleted)
 			return [];
 		if (showHidden)
@@ -419,7 +355,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	 */
 	async getItemCount(includeHidden = false): Promise<number> {
 		const filesCount = (await this.getFiles(includeHidden)).length;
-		const foldersCount = (await this.getSubFolders(includeHidden)).length;
+		const foldersCount = (await this.getFolders(includeHidden)).length;
 
 		return filesCount + foldersCount;
 	}

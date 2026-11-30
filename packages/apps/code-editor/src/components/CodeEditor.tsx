@@ -27,7 +27,7 @@ export function CodeEditor({ file, path, close, setTitle, app }: CodeEditorProps
 			setCurrentFile(newFile);
 			setContent(newContent ?? "");
 			setOriginalContent(newContent ?? null);
-			setUnsavedChanges(newContent === undefined);
+			setUnsavedChanges(newContent === null);
 		});
 	}, []);
 

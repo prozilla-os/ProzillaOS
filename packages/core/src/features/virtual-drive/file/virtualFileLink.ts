@@ -1,4 +1,5 @@
 import { VirtualFile } from ".";
+import { MaybePromise } from "@prozilla-os/shared";
 import { VirtualFileJson } from "./virtualFile";
 
 export interface VirtualFileLinkJson extends VirtualFileJson {
@@ -14,14 +15,14 @@ export class VirtualFileLink extends VirtualFile {
 
 	constructor(name: string, linkedFile?: VirtualFile) {
 		super(name);
-		this.setLinkedFile(linkedFile ?? null);
+		this.setLinkedFile(linkedFile);
 	}
 
-	setLinkedFile(file: VirtualFile | null): this {
+	setLinkedFile(file: VirtualFile | undefined): this {
 		this.linkedFile = file;
-		this.#isValid = file !== null;
+		this.#isValid = file != undefined;
 
-		if (file !== null) {
+		if (file !== undefined) {
 			this.linkedPath = file.path;
 			this.extension = file.extension;
 			this.content = file.content;
@@ -32,20 +33,9 @@ export class VirtualFileLink extends VirtualFile {
 	}
 
 	async setLinkedPath(path: string): Promise<this> {
-		if (this.linkedFile && this.linkedFile.path === path)
-			return this;
-
-		const target = await this.parent?.navigate(path);
-
-		if (target instanceof VirtualFile) {
-			this.setLinkedFile(target);
-		} else {
-			this.linkedFile = null;
-		}
-
-		this.#isValid = !this.linkedPath || this.linkedFile != null;
-
-		return this;
+		this.linkedPath = path;
+		const target = await this.parent?.navigateToFile(path);
+		return this.setLinkedFile(target ?? undefined);
 	}
 
 	isValid(): boolean {
@@ -59,6 +49,7 @@ export class VirtualFileLink extends VirtualFile {
 		const object = {
 			nam: this.name,
 			lnk: this.linkedPath,
+			ico: this.iconUrl,
 		};
 
 		return object;
@@ -70,21 +61,42 @@ export class VirtualFileLink extends VirtualFile {
 
 	// Point certain methods to linked file
 
-	override async setAlias(...args: Parameters<VirtualFile["setAlias"]>) {
-		if (this.isValid())
-			await this.linkedFile?.setAlias(...args);
+	override setAlias(alias: string, commit: false): this
+	override setAlias(alias: string, commit?: true): Promise<this>
+	override setAlias(alias: string, commit = true): MaybePromise<this> {
+		if (!this.isValid() || this.linkedFile == null)
+			return commit ? Promise.resolve(this) : this;
+
+		if (commit)
+			return this.linkedFile.setAlias(alias, true).then(() => this);
+
+		this.linkedFile.setAlias(alias, false);
 		return this;
 	}
 
-	override async setSource(...args: Parameters<VirtualFile["setSource"]>) {
-		if (this.isValid())
-			await this.linkedFile?.setSource(...args);
+	override setSource(source: string, commit: false): this
+	override setSource(source: string, commit?: true): Promise<this>
+	override setSource(source: string, commit = true): MaybePromise<this> {
+		if (!this.isValid() || this.linkedFile == null)
+			return commit ? Promise.resolve(this) : this;
+
+		if (commit)
+			return this.linkedFile.setSource(source, true).then(() => this);
+
+		this.linkedFile.setSource(source, false);
 		return this;
 	}
 
-	override async write(...args: Parameters<VirtualFile["write"]>) {
-		if (this.isValid())
-			await this.linkedFile?.write(...args);
+	override write(content: string | string[], commit: false): this
+	override write(content: string | string[], commit?: true): Promise<this>
+	override write(content: string | string[], commit = true): MaybePromise<this> {
+		if (!this.isValid() || this.linkedFile == null)
+			return commit ? Promise.resolve(this) : this;
+
+		if (commit)
+			return this.linkedFile.write(content, true).then(() => this);
+
+		this.linkedFile.write(content, false);
 		return this;
 	}
 
@@ -97,9 +109,8 @@ export class VirtualFileLink extends VirtualFile {
 		return null;
 	}
 
-	override async read(...args: Parameters<VirtualFile["read"]>): Promise<string | null | undefined>  {
-		if (this.isValid())
-			return await this.linkedFile?.read(...args);
+	override async read(...args: Parameters<VirtualFile["read"]>): Promise<string | null>  {
+		return this.isValid() ? await this.linkedFile?.read(...args) ?? null : null;
 	}
 
 	override getIconUrl(...args: Parameters<VirtualFile["getIconUrl"]>): ReturnType<VirtualFile["getIconUrl"]>  {

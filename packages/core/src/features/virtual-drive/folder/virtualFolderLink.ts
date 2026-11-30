@@ -1,4 +1,5 @@
 import { VirtualFolder } from ".";
+import { MaybePromise } from "@prozilla-os/shared";
 import { VirtualFolderJson } from "./virtualFolder";
 
 export interface VirtualFolderLinkJson extends VirtualFolderJson {
@@ -14,14 +15,14 @@ export class VirtualFolderLink extends VirtualFolder {
 
 	constructor(name: string, linkedFolder?: VirtualFolder) {
 		super(name);
-		this.setLinkedFolder(linkedFolder ?? null);
+		this.setLinkedFolder(linkedFolder);
 	}
 
-	setLinkedFolder(folder: VirtualFolder | null): this {
+	setLinkedFolder(folder: VirtualFolder | undefined): this {
 		this.linkedFolder = folder;
-		this.#isValid = folder !== null;
+		this.#isValid = folder !== undefined;
 
-		if (folder !== null) {
+		if (folder !== undefined) {
 			this.linkedPath = folder.path;
 			this.type = folder.type;
 		}
@@ -30,20 +31,9 @@ export class VirtualFolderLink extends VirtualFolder {
 	}
 
 	async setLinkedPath(path: string): Promise<this> {
-		if (this.linkedFolder && this.linkedFolder.path === path)
-			return this;
-
-		const target = await this.navigate(path);
-
-		if (target instanceof VirtualFolder) {
-			this.setLinkedFolder(target);
-		} else {
-			this.linkedFolder = null;
-		}
-
-		this.#isValid = !this.linkedPath || this.linkedFolder != null;
-
-		return this;
+		this.linkedPath = path;
+		const target = await this.parent?.navigateToFolder(path);
+		return this.setLinkedFolder(target ?? undefined);
 	}
 
 	isValid(): boolean {
@@ -68,6 +58,7 @@ export class VirtualFolderLink extends VirtualFolder {
 		const object = {
 			nam: this.name,
 			lnk: this.linkedPath,
+			ico: this.iconUrl,
 		};
 
 		return object;
@@ -79,9 +70,16 @@ export class VirtualFolderLink extends VirtualFolder {
 
 	// Point certain methods to linked folder
 
-	override async setAlias(...args: Parameters<VirtualFolder["setAlias"]>) {
-		if (this.isValid())
-			await this.linkedFolder?.setAlias(...args);
+	override setAlias(alias: string, commit: false): this
+	override setAlias(alias: string, commit?: true): Promise<this>
+	override setAlias(alias: string, commit = true): MaybePromise<this> {
+		if (!this.isValid() || this.linkedFolder == null)
+			return commit ? Promise.resolve(this) : this;
+	
+		if (commit)
+			return this.linkedFolder.setAlias(alias, true).then(() => this);
+	
+		this.linkedFolder.setAlias(alias, false);
 		return this;
 	}
 
@@ -91,21 +89,9 @@ export class VirtualFolderLink extends VirtualFolder {
 		return this;
 	}
 
-	override async createFiles(...args: Parameters<VirtualFolder["createFiles"]>) {
-		if (this.isValid())
-			await this.linkedFolder?.createFiles(...args);
-		return this;
-	}
-
 	override async createFolder(...args: Parameters<VirtualFolder["createFolder"]>) {
 		if (this.isValid())
 			await this.linkedFolder?.createFolder(...args);
-		return this;
-	}
-
-	override async createFolders(...args: Parameters<VirtualFolder["createFolders"]>) {
-		if (this.isValid())
-			await this.linkedFolder?.createFolders(...args);
 		return this;
 	}
 
@@ -121,16 +107,16 @@ export class VirtualFolderLink extends VirtualFolder {
 		return this.isValid() ? await this.linkedFolder?.findFile(...args) ?? null : null;
 	}
 
-	override async findSubFolder(...args: Parameters<VirtualFolder["findSubFolder"]>): ReturnType<VirtualFolder["findSubFolder"]> {
-		return this.isValid() ? this.linkedFolder?.findSubFolder(...args) ?? null : null;
+	override async findFolder(...args: Parameters<VirtualFolder["findFolder"]>): ReturnType<VirtualFolder["findFolder"]> {
+		return this.isValid() ? this.linkedFolder?.findFolder(...args) ?? null : null;
 	}
 
 	override async getFiles(...args: Parameters<VirtualFolder["getFiles"]>): ReturnType<VirtualFolder["getFiles"]> {
 		return this.isValid() ? await this.linkedFolder?.getFiles(...args) ?? [] : [];
 	}
 
-	override async getSubFolders(...args: Parameters<VirtualFolder["getSubFolders"]>): ReturnType<VirtualFolder["getSubFolders"]> {
-		return this.isValid() ? await this.linkedFolder?.getSubFolders(...args) ?? [] : [];
+	override async getFolders(...args: Parameters<VirtualFolder["getFolders"]>): ReturnType<VirtualFolder["getFolders"]> {
+		return this.isValid() ? await this.linkedFolder?.getFolders(...args) ?? [] : [];
 	}
 
 	override open(...args: Parameters<VirtualFolder["open"]>): ReturnType<VirtualFolder["open"]> {

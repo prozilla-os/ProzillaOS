@@ -593,7 +593,7 @@ export class Shell {
 
 			const directory = await this.state.workingDirectory.navigateToFolder(path);
 			if (directory) {
-				const entries = [...await directory.getSubFolders(true), ...await directory.getFiles(true)];
+				const entries = [...await directory.getFolders(true), ...await directory.getFiles(true)];
 				const pathCompletions = entries
 					.map((entry) => entry.id + (entry.isFolder() ? "/" : ""))
 					.filter((id) => id.startsWith(searchTerm));

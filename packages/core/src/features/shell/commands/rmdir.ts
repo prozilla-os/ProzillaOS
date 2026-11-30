@@ -9,7 +9,7 @@ export const rmdir = new Command()
 	.setExecute(async function(this: Command, args, { workingDirectory, stderr }) {
 		const folderName = args[0];
 		
-		const folder = await workingDirectory.findSubFolder(folderName);
+		const folder = await workingDirectory.findFolder(folderName);
 		if (!folder)
 			return Shell.writeError(stderr, this.name, `${folderName}: No such directory`);
 		

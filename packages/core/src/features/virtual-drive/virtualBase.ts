@@ -1,7 +1,7 @@
 import { VirtualRoot } from "./root/virtualRoot";
 import { VirtualFile, VirtualFileLink } from "./file";
 import { VirtualFolder, VirtualFolderLink } from "./folder";
-import { EventEmitter } from "@prozilla-os/shared";
+import { EventEmitter, MaybePromise } from "@prozilla-os/shared";
 
 export interface VirtualBaseJson {
 	nam: string;
@@ -9,34 +9,34 @@ export interface VirtualBaseJson {
 }
 
 export interface VirtualBaseEvents {
-	update: [];
+	commit: [];
 }
 
 export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extends EventEmitter<E & Record<keyof E, unknown[]>> {
 	/** The name of this item. */
 	name: string;
 	/** The alias of this item. */
-	alias: string | undefined | null;
+	alias?: string;
 	/** The folder this item is in. */
-	parent: VirtualFolder | undefined | null;
+	parent?: VirtualFolder;
 	/** Whether this item is protected from changes. */
-	isProtected: boolean | undefined | null;
+	isProtected?: boolean;
 	/** The URL of the icon of this item. */
-	iconUrl: string | undefined | null;
+	iconUrl?: string;
 	/** The file this item links to. */
-	linkedFile: VirtualFile | undefined | null;
+	linkedFile?: VirtualFile;
 	/** The folder this item links to. */
-	linkedFolder: VirtualFolder | undefined | null;
+	linkedFolder?: VirtualFolder;
 	/** Whether this item has been edited by the user. */
-	editedByUser: boolean | undefined | null;
+	editedByUser?: boolean;
 	/** Whether this item is the root folder. */
-	isRoot: boolean | undefined | null;
+	isRoot?: boolean;
 	/** The root folder. */
-	root: VirtualRoot | undefined | null;
+	root?: VirtualRoot;
 	/** Whether this item has been deleted. */
 	isDeleted: boolean;
 
-	static readonly UPDATE_EVENT = "update";
+	static readonly COMMIT_EVENT = "commit";
 
 	constructor(name: string) {
 		super();
@@ -48,35 +48,49 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		return this.name;
 	}
 
-	async setName(name: string): Promise<this> {
+	setName(name: string, commit: false): this
+	setName(name: string, commit?: true): Promise<this>
+	setName(name: string, commit = true): MaybePromise<this> {
 		if (this.name === name || !this.canBeEdited)
-			return this;
+			return commit ? Promise.resolve(this) : this;
 
 		this.name = name;
-		
-		await this.confirmChanges();
-		return this;
+		this.markAsEdited();
+
+		return commit ? this.commit() : this;
 	}
 
-	async setAlias(alias: string): Promise<this> {
+	setAlias(alias: string, commit: false): this
+	setAlias(alias: string, commit?: true): Promise<this>
+	setAlias(alias: string, commit = true): MaybePromise<this> {
 		if (this.alias === alias || !this.canBeEdited)
-			return this;;
+			return commit ? Promise.resolve(this) : this;
+
+		if (this.isFile() || this.isFolder()) {
+			const root = this.getRoot();
+
+			if (this.alias != null)
+				root.removeShortcut(this.alias);
+
+			root.addShortcut(alias, this);
+		}
 
 		this.alias = alias;
-		this.getRoot().addShortcut(alias, this as never);
+		this.markAsEdited();
 
-		await this.confirmChanges();
-		return this;
+		return commit ? this.commit() : this;
 	}
 
-	async setParent(parent: VirtualFolder): Promise<this> {
+	setParent(parent: VirtualFolder, commit: false): this
+	setParent(parent: VirtualFolder, commit?: true): Promise<this>
+	setParent(parent: VirtualFolder, commit = true): MaybePromise<this> {
 		if (this.parent === parent || !this.canBeEdited)
-			return this;
+			return commit ? Promise.resolve(this) : this;
 
 		this.parent = parent;
+		this.markAsEdited();
 
-		await this.confirmChanges();
-		return this;
+		return commit ? this.commit() : this;
 	}
 
 	setProtected(value: boolean): this {
@@ -87,14 +101,16 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		return this;
 	}
 
-	async setIconUrl(iconUrl: string | null): Promise<this> {
+	setIconUrl(iconUrl: string | undefined, commit: false): this
+	setIconUrl(iconUrl: string | undefined, commit?: true): Promise<this>
+	setIconUrl(iconUrl: string | undefined, commit = true): MaybePromise<this> {
 		if (this.iconUrl === iconUrl || !this.canBeEdited)
-			return this;
+			return commit ? Promise.resolve(this) : this;
 
 		this.iconUrl = iconUrl;
+		this.markAsEdited();
 
-		await this.confirmChanges();
-		return this;
+		return commit ? this.commit() : this;
 	}
 
 	getIconUrl(): string {
@@ -135,14 +151,18 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		if (this.isFolder() || this.isFile())
 			await parent.remove(this);
 		this.isDeleted = true;
+		
+		const root = parent.getRoot();
+		if (this.alias)
+			root.removeShortcut(this.alias);
 
-		await this.confirmChanges(parent.getRoot());
+		await this.commit(root);
 	}
 
-	async confirmChanges(root?: VirtualRoot) {
+	async commit(root?: VirtualRoot): Promise<this> {
 		if (root == null) {
 			if (this.isDeleted)
-				return;
+				return this;
 
 			root = this.getRoot();
 		}
@@ -151,7 +171,15 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 			this.editedByUser = true;
 
 		await root.saveData();
-		this.emit(VirtualBase.UPDATE_EVENT);
+		this.emit(VirtualBase.COMMIT_EVENT);
+		return this;
+	}
+
+	protected markAsEdited(): void {
+		try {
+			if (this.getRoot().loadedDefaultData)
+				this.editedByUser = true;
+		} catch { /* ignored */ }
 	}
 
 	/**
@@ -234,7 +262,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		const object = {
 			nam: this.name,
 			ico: this.iconUrl,
-		} as VirtualBaseJson;
+		};
 
 		return object;
 	}

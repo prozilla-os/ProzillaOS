@@ -129,7 +129,7 @@ export async function loadDefaultData(systemManager: SystemManager, virtualRoot:
 
 						await desktopFolder.createFile(app.name, undefined, async (file) => {
 							await file.setSource(FILE_SCHEMES.app + app.id);
-							await file.setIconUrl(app.iconUrl);
+							await file.setIconUrl(app.iconUrl ?? undefined);
 						});
 					}));
 				});
@@ -161,7 +161,7 @@ export async function loadDefaultData(systemManager: SystemManager, virtualRoot:
 					await Promise.all(appsConfig.apps.map(async (app) => {
 						await appsFolder.createFile(app.name, undefined, async (file) => {
 							await file.setSource(FILE_SCHEMES.app + app.id);
-							await file.setIconUrl(app.iconUrl);
+							await file.setIconUrl(app.iconUrl ?? undefined);
 						});
 					}));
 				});

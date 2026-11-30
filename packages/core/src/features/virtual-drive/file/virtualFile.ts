@@ -1,15 +1,15 @@
+import { MaybePromise } from "@prozilla-os/shared";
 import { AUDIO_EXTENSIONS, FILE_SCHEMES, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS } from "../../../constants/virtualDrive.const";
 import { downloadUrl } from "../../_utils";
 import { WindowsManager } from "../../windows/windowsManager";
 import { VirtualBase, VirtualBaseEvents, VirtualBaseJson } from "../virtualBase";
+import { VirtualRoot } from "../root/virtualRoot";
 
 export interface VirtualFileJson extends VirtualBaseJson {	
 	ext?: string;
 	cnt?: string;
 	src?: string;
 }
-
-export type OptionalStringProperty = string | null | undefined;
 
 export interface VirtualFileEvents extends VirtualBaseEvents {
 	contentChange: [VirtualFile];
@@ -20,11 +20,11 @@ export interface VirtualFileEvents extends VirtualBaseEvents {
  */
 export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 	/** The extension of this file. */
-	extension: OptionalStringProperty;
+	extension?: string;
 	/** The URL of the source of this file. */
-	source: OptionalStringProperty;
+	source?: string;
 	/** The content of this file. */
-	content: OptionalStringProperty;
+	content?: string;
 
 	static NON_TEXT_EXTENSIONS = [
 		"png",
@@ -35,42 +35,46 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 	constructor(name: string, extension?: string) {
 		super(name);
 		this.extension = extension;
+
+		if (!VirtualRoot.isValidFileName(name))
+			throw new Error(`Invalid file name: ${name}`);
 	}
 
-	override async setAlias(alias: string): Promise<this> {
-		return await super.setAlias(alias);
-	}
-
+	setSource(source: string, commit: false): this
+	setSource(source: string, commit?: true): Promise<this>
 	/**
 	 * Sets the source of this file and removes the content.
 	 */
-	async setSource(source: string): Promise<this> {
+	setSource(source: string, commit = true): MaybePromise<this> {
 		if (this.source === source || !this.canBeEdited)
-			return this;
+			return commit ? Promise.resolve(this) : this;
 
 		this.source = source;
-		this.content = null;
+		this.content = undefined;
+		this.markAsEdited();
 
 		this.emit(VirtualFile.CONTENT_CHANGE_EVENT, this);
-
-		await this.confirmChanges();
-		return this;
+		return commit ? this.commit() : this;
 	}
 
+	write(content: string | string[], commit: false): this
+	write(content: string | string[], commit?: true): Promise<this>
 	/**
 	 * Sets the content of this file and removes the source.
 	 */
-	async write(content: string | string[]): Promise<this> {
-		if (this.content === content || !this.canBeEdited)
-			return this;
+	write(content: string | string[], commit = true): MaybePromise<this> {
+		if (typeof content !== "string")
+			content = content.join("\n");
 
-		this.content = typeof content === "string" ? content : content.join("\n");
-		this.source = null;
+		if (this.content === content || !this.canBeEdited)
+			return commit ? Promise.resolve(this) : this;
+
+		this.content = content;
+		this.source = undefined;
+		this.markAsEdited();
 
 		this.emit(VirtualFile.CONTENT_CHANGE_EVENT, this);
-
-		await this.confirmChanges();
-		return this;
+		return commit ? this.commit() : this;
 	}
 
 	override get id() {
@@ -82,7 +86,7 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 
 	static splitId(id: string): {
 		name: string;
-		extension: OptionalStringProperty;
+		extension?: string;
 	} {
 		if (!id.includes(".") || id.startsWith("."))
 			return { name: id, extension: undefined };
@@ -90,7 +94,7 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		const sections = id.split(".");
 		const extension = sections.pop();
 		const name = sections.join(".");
-		return { name, extension: extension != "" ? extension : undefined };
+		return { name, extension: extension !== "" ? extension : undefined };
 	}
 
 	/**
@@ -100,7 +104,7 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		return windowsManager.openFile(this);
 	}
 
-	async read(): Promise<OptionalStringProperty | undefined> {
+	async read(): Promise<string | null> {
 		if (this.isDeleted)
 			return null;
 		if (this.content != null)
@@ -249,15 +253,7 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 	}
 
 	static removeFileScheme(source: string) {
-		let done = false;
-		
-		Object.values(FILE_SCHEMES).forEach((scheme) => {
-			if (source.startsWith(scheme) && !done) {
-				source.replace(scheme, "");
-				done = true;
-			}
-		});
-
-		return source;
+		const scheme = Object.values(FILE_SCHEMES).find((scheme) => source.startsWith(scheme));
+		return scheme ? source.slice(scheme.length) : source;
 	}
 }

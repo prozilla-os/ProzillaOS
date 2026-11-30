@@ -202,11 +202,24 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		return this;
 	}
 
+	/**
+	 * Removes a shortcut to a file or folder.
+	 */
+	removeShortcut(name: string) {
+		delete this.shortcuts[name];
+		return this;
+	}
+
 	async readSource(source: string) {
-		return await fetch(source).then((response) =>
-			response.text()
-		).catch((error) => {
-			console.error(`Error while reading file with ID: ${this.id}\n`, error);
+		return await fetch(source).then((response) => {
+			if (!response.ok) {
+				console.error("Error while reading file", response.body);
+				return null;
+			}
+
+			return response.text();
+		}).catch((error) => {
+			console.error("Error while reading file", error);
 			return null;
 		});
 	}
@@ -221,19 +234,16 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		}
 	}
 
-	static isValidName(_name: string) {
-		// TO DO
-		return true;
+	static isValidName(name: string) {
+		return /^(?!\.{1,2}$)[^/\0]+$/.test(name);
 	}
 
-	static isValidFileName(_name: string) {
-		// TO DO
-		return true;
+	static isValidFileName(name: string) {
+		return VirtualRoot.isValidName(name);
 	}
 
-	static isValidFolderName(_name: string) {
-		// TO DO
-		return true;
+	static isValidFolderName(name: string) {
+		return VirtualRoot.isValidName(name);
 	}
 
 	override get path() {

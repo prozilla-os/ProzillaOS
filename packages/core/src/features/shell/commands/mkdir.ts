@@ -8,7 +8,7 @@ export const mkdir = new Command()
 	.setExecute(async function(args, { workingDirectory }) {
 		const name = args[0];
 	
-		if (await workingDirectory.findSubFolder(name))
+		if (await workingDirectory.findFolder(name))
 			return;
 	
 		await workingDirectory.createFolder(name);

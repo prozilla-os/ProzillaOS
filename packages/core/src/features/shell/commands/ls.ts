@@ -23,7 +23,7 @@ export const ls = new Command()
 			return Shell.writeError(stderr, this.name, `Cannot access '${args[0]}': No such file or directory`);
 	
 		const showHidden = options.includes("a");
-		const folderNames = (await directory.getSubFolders(showHidden)).map((folder) => `${ANSI.fg.blue}${folder.id}${ANSI.reset}`);
+		const folderNames = (await directory.getFolders(showHidden)).map((folder) => `${ANSI.fg.blue}${folder.id}${ANSI.reset}`);
 		const fileNames = (await directory.getFiles(showHidden)).map((file) => file.id);
 	
 		const contents = folderNames.concat(fileNames);

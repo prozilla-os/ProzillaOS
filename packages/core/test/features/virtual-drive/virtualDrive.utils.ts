@@ -7,9 +7,9 @@ export class MockVirtualFile extends VirtualFile {
 	}
 
 	// eslint-disable-next-line @typescript-eslint/require-await
-	override async confirmChanges(_root?: VirtualRoot) {
+	override async commit(_root?: VirtualRoot) {
 		this.editedByUser = true;
-		this.emit(VirtualBase.UPDATE_EVENT);
+		this.emit(VirtualBase.COMMIT_EVENT);
 	}
 }
 
@@ -20,8 +20,8 @@ export class MockVirtualFolder extends VirtualFolder {
 	}
 
 	// eslint-disable-next-line @typescript-eslint/require-await
-	override async confirmChanges(_root?: VirtualRoot) {
+	override async commit(_root?: VirtualRoot) {
 		this.editedByUser = true;
-		this.emit(VirtualBase.UPDATE_EVENT);
+		this.emit(VirtualBase.COMMIT_EVENT);
 	}
 }

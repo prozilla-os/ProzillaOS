@@ -16,5 +16,5 @@ export const touch = new Command()
 		if (await workingDirectory.findFile(name, extension))
 			return;
     
-		await workingDirectory.createFile(name, extension as string | undefined);
+		await workingDirectory.createFile(name, extension);
 	});

@@ -5,7 +5,7 @@ describe("ShellEnvironment", () => {
 	let env: ShellEnvironment;
 
 	beforeEach(() => {
-		env = new ShellEnvironment({ USER: "prozilla", TEST: "123" }, new VirtualFolder(""));
+		env = new ShellEnvironment({ USER: "prozilla", TEST: "123" }, new VirtualFolder("home"));
 	});
 
 	it("should get existing variables", () => {

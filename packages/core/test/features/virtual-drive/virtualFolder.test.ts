@@ -4,7 +4,7 @@ import { test } from "../..";
 
 test("toJSON()", async () => {
 	const mockVirtualFolderEmpty = new MockVirtualFolder("foo");
-	await mockVirtualFolderEmpty.confirmChanges();
+	await mockVirtualFolderEmpty.commit();
 	expect(mockVirtualFolderEmpty.toJSON()).toStrictEqual({
 		nam: "foo",
 		ico: undefined,

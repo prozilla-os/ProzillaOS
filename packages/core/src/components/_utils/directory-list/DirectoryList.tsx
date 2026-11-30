@@ -116,7 +116,7 @@ export function DirectoryList({
 
 	useEffect(() => {
 		const onUpdate = async () => {
-			const newFolders = [...await directory.getSubFolders(showHidden)];
+			const newFolders = [...await directory.getFolders(showHidden)];
 			const newFiles = [...await directory.getFiles(showHidden)];
 
 			setFolders(newFolders);
@@ -131,10 +131,10 @@ export function DirectoryList({
 		};
 
 		void onUpdate();
-		directory.on(VirtualBase.UPDATE_EVENT, onUpdate);
+		directory.on(VirtualBase.COMMIT_EVENT, onUpdate);
 
 		return () => {
-			directory.off(VirtualBase.UPDATE_EVENT, onUpdate);
+			directory.off(VirtualBase.COMMIT_EVENT, onUpdate);
 		};
 	}, [directory, showHidden]);
 
@@ -244,7 +244,7 @@ export function DirectoryList({
 				}}
 			>
 				<div className={styles.FolderIcon}>
-					<ImagePreview source={folder.getIconUrl()} onError={() => { void folder.setIconUrl(null); }}/>
+					<ImagePreview source={folder.getIconUrl()} onError={() => { void folder.setIconUrl(undefined); }}/>
 				</div>
 				<p>{folder.name}</p>
 			</Interactable>
@@ -267,7 +267,7 @@ export function DirectoryList({
 				}}
 			>
 				<div className={styles.FileIcon}>
-					<ImagePreview source={file.getIconUrl()} onError={() => { void file.setIconUrl(null); }}/>
+					<ImagePreview source={file.getIconUrl()} onError={() => { void file.setIconUrl(undefined); }}/>
 				</div>
 				<p>{file.id}</p>
 			</Interactable>
