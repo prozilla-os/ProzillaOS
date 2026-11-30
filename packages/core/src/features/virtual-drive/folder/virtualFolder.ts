@@ -38,7 +38,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		this.type = type ?? VirtualFolder.TYPE.general;
 
 		if (!VirtualRoot.isValidFolderName(name))
-			throw new Error(`Invalid file name: ${name}`);
+			throw new Error(`Invalid folder name: ${name}`);
 	}
 
 	/**

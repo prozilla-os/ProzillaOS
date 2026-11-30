@@ -12,7 +12,7 @@ export type Listener<T extends Record<keyof T, unknown[]>, K extends keyof T> = 
  * @typeParam T - A record of all events.
  */
 export class EventEmitter<T extends Record<keyof T, unknown[]>> {
-	#listeners: {
+	private listeners: {
 		[K in keyof T]?: Listener<T, K>[];
 	} = {};
 
@@ -23,10 +23,10 @@ export class EventEmitter<T extends Record<keyof T, unknown[]>> {
 	 * @returns The listener.
 	 */
 	public on<K extends keyof T>(event: K, listener: Listener<T, K>) {
-		if (this.#listeners[event] === undefined) {
-			this.#listeners[event] = [listener];
+		if (this.listeners[event] === undefined) {
+			this.listeners[event] = [listener];
 		} else {
-			this.#listeners[event].push(listener);
+			this.listeners[event].push(listener);
 		}
 		return listener;
 	}
@@ -51,7 +51,7 @@ export class EventEmitter<T extends Record<keyof T, unknown[]>> {
 	 * @param listener - The listener to remove.
 	 */
 	public off<K extends keyof T>(event: K, listener: Listener<T, K>): void {
-		const listeners = this.#listeners[event];
+		const listeners = this.listeners[event];
 		if (listeners === undefined)
 			return;
 		
@@ -64,7 +64,7 @@ export class EventEmitter<T extends Record<keyof T, unknown[]>> {
 	 * @param args - The arguments to pass to the listeners.
 	 */
 	public emit<K extends keyof T>(event: K, ...args: T[K]): void {
-		const listeners = this.#listeners[event];
+		const listeners = this.listeners[event];
 		if (listeners === undefined)
 			return;
 
@@ -79,7 +79,7 @@ export class EventEmitter<T extends Record<keyof T, unknown[]>> {
 	 * @param args - The arguments to pass to the listeners.
 	 */
 	public async emitAsync<K extends keyof T>(event: K, ...args: T[K]): Promise<void> {
-		const listeners = this.#listeners[event];
+		const listeners = this.listeners[event];
 		if (listeners === undefined)
 			return;
 

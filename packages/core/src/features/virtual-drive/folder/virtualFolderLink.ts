@@ -11,7 +11,7 @@ export interface VirtualFolderLinkJson extends VirtualFolderJson {
  */
 export class VirtualFolderLink extends VirtualFolder {
 	linkedPath?: string;
-	#isValid = false;
+	private isValidPath = false;
 
 	constructor(name: string, linkedFolder?: VirtualFolder) {
 		super(name);
@@ -20,7 +20,7 @@ export class VirtualFolderLink extends VirtualFolder {
 
 	setLinkedFolder(folder: VirtualFolder | undefined): this {
 		this.linkedFolder = folder;
-		this.#isValid = folder !== undefined;
+		this.isValidPath = folder !== undefined;
 
 		if (folder !== undefined) {
 			this.linkedPath = folder.path;
@@ -37,7 +37,7 @@ export class VirtualFolderLink extends VirtualFolder {
 	}
 
 	isValid(): boolean {
-		return this.#isValid;
+		return this.isValidPath;
 	}
 
 	override getIconUrl(): string {

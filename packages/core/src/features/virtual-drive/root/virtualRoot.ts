@@ -234,16 +234,16 @@ export class VirtualRoot extends VirtualFolder<VirtualRootEvents> {
 		}
 	}
 
-	static isValidName(name: string) {
-		return /^(?!\.{1,2}$)[^/\0]+$/.test(name);
+	static isValidIdentifier(id: string) {
+		return /^(?!\.{1,2}$)[^/]+$/.test(id) && new TextEncoder().encode(id).length <= 255;
 	}
 
-	static isValidFileName(name: string) {
-		return VirtualRoot.isValidName(name);
+	static isValidFileId(id: string) {
+		return VirtualRoot.isValidIdentifier(id);
 	}
 
 	static isValidFolderName(name: string) {
-		return VirtualRoot.isValidName(name);
+		return VirtualRoot.isValidIdentifier(name);
 	}
 
 	override get path() {

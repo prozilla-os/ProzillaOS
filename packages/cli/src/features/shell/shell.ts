@@ -1,8 +1,10 @@
-import { AppsConfig, DesktopConfig, EXIT_CODE, HistoryFlags, MiscConfig, ModalsConfig, SettingsManager, Shell, Stream, SystemManager, SystemManagerParams, TaskbarConfig, TrackingConfig, Vector2, VirtualDriveConfig, VirtualFolder, VirtualRoot, WindowsConfig } from "@prozilla-os/core";
+import { AppsConfig, DesktopConfig, EXIT_CODE, HistoryFlags, MiscConfig, ModalsConfig, SettingsManager, Shell, Stream, SystemManager, SystemManagerParams, TaskbarConfig, TrackingConfig, Vector2, VirtualDriveConfig, VirtualFile, VirtualFolder, VirtualRoot, WindowsConfig } from "@prozilla-os/core";
 import { ANSI, BASE_URL, clamp } from "@prozilla-os/shared";
 import { emitKeypressEvents, Key } from "node:readline";
 import { subscribe } from "valtio/vanilla";
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
+import { MountedFolder } from "../virtual-drive";
+import { getHostDrives, toMountedPath } from "../virtual-drive/mount.utils";
 
 const CLEAR_ROW = ANSI.input.carriageReturn + ANSI.screen.clearLine;
 const CLEAR_SCREEN = ANSI.screen.clear + ANSI.screen.home;
@@ -23,7 +25,7 @@ const KEY_MAP: Partial<Record<string, string>> = {
 
 class HeadlessSystemManager extends SystemManager {
 
-	constructor(params: Partial<SystemManagerParams> = {}) {
+	constructor(params: Partial<SystemManagerParams> & { dry?: boolean } = {}) {
 		super({
 			systemName: params.systemName ?? null,
 			tagLine: params.tagLine ?? null,
@@ -41,6 +43,15 @@ class HeadlessSystemManager extends SystemManager {
 					includeDocumentsFolder: true,
 					includePicturesFolder: true,
 					includeSourceTree: false,
+					loadData: async (root) => {
+						await root.createFolder("mnt", async (mountFolder) => {
+							for (const { name, path } of await getHostDrives()) {
+								const folder = new MountedFolder(name, path);
+								await mountFolder.addFolder(folder);
+								folder.readOnly = params.dry ?? false;
+							}
+						});
+					},
 				},
 				saveData: false,
 			}),
@@ -129,8 +140,10 @@ export class HeadlessShell extends Shell {
 	 * @param input - The input string.
 	 * @returns The exit code.
 	 */
-	public async start(input?: string): Promise<number> {
-		return input !== undefined && input.length !== 0 ? await this.startCommand(input) : await this.startInteractiveMode();
+	public async start(input?: string | VirtualFile): Promise<number> {
+		return input !== undefined && (typeof input !== "string" || input.length !== 0)
+			? await this.startCommand(input)
+			: await this.startInteractiveMode();
 	}
 
 	/**
@@ -138,7 +151,7 @@ export class HeadlessShell extends Shell {
 	 * @param input - The input string.
 	 * @returns The exit code.
 	 */
-	public async startCommand(input: string): Promise<number> {
+	public async startCommand(input: string | VirtualFile): Promise<number> {
 		this.#onExit = () => {};
 		this.#isInteractive = false;
 
@@ -378,14 +391,17 @@ export class HeadlessShell extends Shell {
 		this.#cursorIndex = target;
 	}
 
-	public static async create() {
-		const systemManager = new HeadlessSystemManager();
+	public static async create(dry?: boolean, path?: string) {
+		const systemManager = new HeadlessSystemManager({ dry });
 		const virtualRoot = new HeadlessVirtualRoot(systemManager);
 		const settingsManager = new SettingsManager(virtualRoot, false);
-		
+
 		await virtualRoot.init();
 		const homeDirectory = await virtualRoot.navigateToHome();
+		const workingDirectory = path !== undefined
+			? await virtualRoot.navigateToFolder(await toMountedPath(path)) ?? homeDirectory
+			: homeDirectory;
 
-		return new HeadlessShell(systemManager, virtualRoot, settingsManager, homeDirectory, homeDirectory);
+		return new HeadlessShell(systemManager, virtualRoot, settingsManager, workingDirectory, homeDirectory);
 	}
 }

@@ -11,7 +11,7 @@ export interface VirtualFileLinkJson extends VirtualFileJson {
  */
 export class VirtualFileLink extends VirtualFile {
 	linkedPath?: string;
-	#isValid = false;
+	private isValidPath = false;
 
 	constructor(name: string, linkedFile?: VirtualFile) {
 		super(name);
@@ -20,7 +20,7 @@ export class VirtualFileLink extends VirtualFile {
 
 	setLinkedFile(file: VirtualFile | undefined): this {
 		this.linkedFile = file;
-		this.#isValid = file != undefined;
+		this.isValidPath = file != undefined;
 
 		if (file !== undefined) {
 			this.linkedPath = file.path;
@@ -39,7 +39,7 @@ export class VirtualFileLink extends VirtualFile {
 	}
 
 	isValid(): boolean {
-		return this.#isValid;
+		return this.isValidPath;
 	}
 
 	override toJSON(): VirtualFileLinkJson | null {

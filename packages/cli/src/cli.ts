@@ -3,14 +3,19 @@
 import { ExecutableResolver, Shell } from "@prozilla-os/core";
 import { HeadlessShell } from "./features";
 import { Command } from "@commander-js/extra-typings";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { Ansi } from "@prozilla-os/shared/logging";
 import { version } from "../package.json";
+import { toMountedPath } from "./features/virtual-drive/mount.utils";
 
 process.title = Shell.NAME;
 
-function error(message: string) {
-	process.stderr.write(Ansi.red(`posh: ${message}\n`));
+function notFound(path: string): never {
+	error(`${path}: ${Shell.INVALID_PATH_ERROR}`);
+}
+
+function error(message: string): never {
+	process.stderr.write(Ansi.red(`${Shell.NAME}: ${message}\n`));
 	process.exit(1);
 }
 
@@ -21,44 +26,48 @@ if (!posh)
 
 const program = new Command();
 program.name(Shell.NAME);
-if (posh?.manual?.description)
+if (posh.manual?.description)
 	program.description(posh.manual.description);
-if (posh?.manual?.usage)
+if (posh.manual?.usage)
 	program.usage(posh.manual.usage.replace("posh ", ""));
 
 program
 	.allowExcessArguments(true)
 	.allowUnknownOption(true)
-	.option("-c", posh?.getOption("c")?.description)
+	.option("-c", posh.getOption("c")?.description)
+	.option("-d, --dry-run")
 	.version(version, "-v, --version")
 	.action(async (options) => {
-		const shell = await HeadlessShell.create();
+		const shell = await HeadlessShell.create(options.dryRun, process.cwd());
+		const args = program.args;
 
-		let exitCode: number;
-		if (options.c) {
-			if (!program.args.length) {
-				return error("-c: Option requires an argument");
+		const resolveInput = async () => {
+			if (options.c) {
+				if (!args.length)
+					error("-c: Option requires an argument");
+
+				return (args.length > 1 ? args.map(HeadlessShell.quote) : args).join(" ");
 			}
 
-			let args = program.args;
-			if (args.length > 1)
-				args = args.map(HeadlessShell.quote);
+			if (!args.length)
+				return undefined;
 
-			const input = args.join(" ");
-			exitCode = await shell.start(input);
-		} else if (program.args.length) {
-			const path = program.args[0];
+			const [path, ...scriptArgs] = args;
 
-			if (!existsSync(path)) {
-				return error(`${path}: ${Shell.INVALID_PATH_ERROR}`);
-			}
+			if (!existsSync(path))
+				notFound(path);
 
-			const input = readFileSync(path, "utf-8");
-			exitCode = await shell.start(input);
-		} else {
-			exitCode = await shell.start();
-		}
+			const mountedPath = await toMountedPath(path);
+			const file = await shell.config.virtualRoot.navigateToFile(mountedPath);
 
+			if (file == null)
+				notFound(path);
+
+			shell.env.setCommandArguments(mountedPath, scriptArgs);
+			return file;
+		};
+
+		const exitCode = await shell.start(await resolveInput());
 		process.exit(exitCode);
 	});
 

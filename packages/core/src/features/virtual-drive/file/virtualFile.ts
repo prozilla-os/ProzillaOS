@@ -36,8 +36,9 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		super(name);
 		this.extension = extension;
 
-		if (!VirtualRoot.isValidFileName(name))
-			throw new Error(`Invalid file name: ${name}`);
+		const id = VirtualFile.joinId(name, extension);
+		if (!VirtualRoot.isValidFileId(id))
+			throw new Error(`Invalid file name: ${id}`);
 	}
 
 	setSource(source: string, commit: false): this
@@ -55,6 +56,16 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 
 		this.emit(VirtualFile.CONTENT_CHANGE_EVENT, this);
 		return commit ? this.commit() : this;
+	}
+	
+	async append(content: string | string[], commit = true): Promise<this> {
+		if (typeof content !== "string")
+			content = content.join("\n");
+
+		const currentContent = await this.read() ?? "";
+		const newContent = currentContent + content;
+
+		return commit ? this.write(newContent) : this.write(newContent, false);
 	}
 
 	write(content: string | string[], commit: false): this
@@ -78,23 +89,37 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 	}
 
 	override get id() {
-		if (this.extension == null || this.extension.trim() === "")
-			return this.name;
-
-		return `${this.name}.${this.extension}`;
+		return VirtualFile.joinId(this.name, this.extension);
 	}
 
+	/**
+	 * Splits a file identifier into a name and extension.
+	 * @param id - The file identifier.
+	 * @returns The name and extension of the file.
+	 */
 	static splitId(id: string): {
 		name: string;
 		extension?: string;
 	} {
-		if (!id.includes(".") || id.startsWith("."))
+		const lastDotIndex = id.lastIndexOf(".");
+
+		if (lastDotIndex <= 0 || lastDotIndex == id.length - 1)
 			return { name: id, extension: undefined };
 
-		const sections = id.split(".");
-		const extension = sections.pop();
-		const name = sections.join(".");
+
+		const name = id.substring(0, lastDotIndex);
+		const extension = id.substring(lastDotIndex + 1);
 		return { name, extension: extension !== "" ? extension : undefined };
+	}
+
+	/**
+	 * Combines a file name and extension into a file identifier.
+	 * @param name - The name of the file.
+	 * @param extension - The extension of the file.
+	 * @returns The file identifier.
+	 */
+	static joinId(name: string, extension?: string) {
+		return extension === undefined || extension.trim() === "" ? name : `${name}.${extension}`;
 	}
 
 	/**
@@ -104,6 +129,9 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		return windowsManager.openFile(this);
 	}
 
+	/**
+	 * Reads the contents of this file.
+	 */
 	async read(): Promise<string | null> {
 		if (this.isDeleted)
 			return null;

@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 import { MockVirtualFile } from "./virtualDrive.utils";
 import { test } from "../..";
+import { VirtualFile } from "../../../src/features";
 
 test("toJSON()", async () => {
 	const mockVirtualFileWithContent = new MockVirtualFile("foo", "bar");
@@ -31,3 +32,12 @@ test("isFolder()", () => {
 	const mockVirtualFile = new MockVirtualFile("foo", "bar");
 	expect(mockVirtualFile.isFolder()).toBe(false);
 });
+
+test.simpleCases(VirtualFile.splitId, [
+	["foo", { name: "foo", extension: undefined }],
+	["foo.bar", { name: "foo", extension: "bar" }],
+	["foo.", { name: "foo.", extension: undefined }],
+	[".foo", { name: ".foo", extension: undefined }],
+	[".foo.bar", { name: ".foo", extension: "bar"  }],
+	[".foo.", { name: ".foo.", extension: undefined }],
+]);
