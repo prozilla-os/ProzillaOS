@@ -1,16 +1,16 @@
-import { FormEventHandler, ReactElement } from "react";
+import { ChangeEventHandler, ReactElement } from "react";
 import styles from "./FileExplorer.module.css";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faDownload } from "@fortawesome/free-solid-svg-icons";
 import { VirtualFolder, VirtualFile } from "@prozilla-os/core";
 
 interface ImportButtonProps {
-	directory: VirtualFolder;
+	directory: VirtualFolder | null;
 }
 
 export function ImportButton({ directory }: ImportButtonProps): ReactElement {
-	const onChange = (event: InputEvent) => {
-		const files = (event.target as HTMLInputElement).files;
+	const onChange: ChangeEventHandler<HTMLInputElement> = (event) => {
+		const files = event.target.files;
 
 		if (files == null)
 			return;
@@ -19,11 +19,11 @@ export function ImportButton({ directory }: ImportButtonProps): ReactElement {
 			const { name, extension } = VirtualFile.splitId(file.name);
 
 			const reader = new FileReader();
-			reader.onload = (event: Event) => {
-				const { result } = event.target as FileReader;
+			reader.onload = () => {
+				const { result } = reader;
 
 				// Create a file with the same name and extension, with a base64 string as a source
-				void directory.createFile(name, extension, async (virtualFile) => {
+				void directory?.createFile(name, extension, async (virtualFile) => {
 					await virtualFile.setSource(result as string);
 				});
 			};
@@ -37,7 +37,8 @@ export function ImportButton({ directory }: ImportButtonProps): ReactElement {
 			id="import"
 			multiple
 			style={{ display: "none" }}
-			onChange={onChange as unknown as FormEventHandler}
+			onChange={onChange}
+			disabled={directory === null}
 		/>
 		<FontAwesomeIcon icon={faDownload}/>
 	</label>;

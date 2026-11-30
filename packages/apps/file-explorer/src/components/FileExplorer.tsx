@@ -191,9 +191,6 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 
 	const itemCount = countResult?.directory === currentDirectory ? countResult.count : undefined;
 
-	if (!currentDirectory)
-		return;
-
 	return (
 		<div className={!isSelector ? styles.FileExplorer : `${styles.FileExplorer} ${styles.Selector}`}>
 			<div className={styles.Header}>
@@ -220,7 +217,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 					tabIndex={0}
 					className={styles.IconButton}
 					onClick={() => { void changeDirectory(".."); }}
-					disabled={currentDirectory.isRoot != null && currentDirectory.isRoot}
+					disabled={currentDirectory?.isRoot === true}
 				>
 					<FontAwesomeIcon icon={faArrowUp}/>
 				</button>
@@ -246,7 +243,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 							
 						// }
 					}}
-					disabled={!currentDirectory.canBeEdited}
+					disabled={!currentDirectory?.canBeEdited}
 				>
 					<FontAwesomeIcon icon={faPlus}/>
 				</button>
@@ -275,7 +272,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 					<QuickAccessButton name={"Images"} onClick={() => { void changeDirectory("~/Pictures"); }} icon={faImage}/>
 					<QuickAccessButton name={"Documents"} onClick={() => { void changeDirectory("~/Documents"); }} icon={faFileLines}/>
 				</div>
-				<DirectoryList
+				{currentDirectory && <DirectoryList
 					directory={currentDirectory} 
 					id="main"
 					className={styles.Main}
@@ -296,7 +293,7 @@ export function FileExplorer({ app, path: startPath, selectorMode, Footer, onSel
 					onContextMenuFolder={onContextMenuFolder as unknown as FolderEventHandler}
 					allowMultiSelect={selectorMode !== SELECTOR_MODE.SINGLE}
 					onSelectionChange={onSelectionChange}
-				/>
+				/>}
 			</div>
 			{!isSelector
 				? <span className={styles.Footer}>

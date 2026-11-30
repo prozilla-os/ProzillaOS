@@ -7,6 +7,7 @@ import { Interactable } from "../interactable/Interactable";
 import { useClassNames } from "../../../hooks/_utils/classNames";
 import { removeFromArray, Vector2 } from "@prozilla-os/shared";
 import { VirtualBase } from "../../../features/virtual-drive/virtualBase";
+import { useAsyncEffect } from "../../../hooks";
 
 export interface OnSelectionChangeParams {
 	/** The selected files. */
@@ -114,10 +115,13 @@ export function DirectoryList({
 		};
 	});
 
-	useEffect(() => {
-		const onUpdate = async () => {
+	useAsyncEffect(async (signal) => {
+		const handleUpdate = async () => {
 			const newFolders = [...await directory.getFolders(showHidden)];
 			const newFiles = [...await directory.getFiles(showHidden)];
+
+			if (signal.aborted)
+				return;
 
 			setFolders(newFolders);
 			setFiles(newFiles);
@@ -130,11 +134,15 @@ export function DirectoryList({
 			setSelectedFiles((files) => files.filter((id) => fileIds.has(id)));
 		};
 
-		void onUpdate();
-		directory.on(VirtualBase.COMMIT_EVENT, onUpdate);
+		await handleUpdate();
+
+		if (signal.aborted)
+			return;
+
+		directory.on(VirtualBase.COMMIT_EVENT, handleUpdate);
 
 		return () => {
-			directory.off(VirtualBase.COMMIT_EVENT, onUpdate);
+			directory.off(VirtualBase.COMMIT_EVENT, handleUpdate);
 		};
 	}, [directory, showHidden]);
 

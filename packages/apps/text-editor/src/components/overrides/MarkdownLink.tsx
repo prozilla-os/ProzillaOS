@@ -23,11 +23,11 @@ export function MarkdownLink({ href, children, windowsManager, currentFile, setC
 				if (target.isFile()) {
 					setCurrentFile(target);
 				} else {
-					windowsManager.open("file-explorer", { path: target.path });
+					windowsManager.open("file-explorer", { path: target.isRoot ? "/" : target.path });
 				}
 			} else {
 				openWindowedModal({
-					iconUrl: app.iconUrl as string | undefined,
+					iconUrl: app.iconUrl ?? undefined,
 					title: "Failed to open link",
 					size: new Vector2(450, 150),
 					Modal: (props: ModalProps) =>

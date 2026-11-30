@@ -1,6 +1,6 @@
 import { Dispatch, ReactNode, Ref, SetStateAction, useEffect, useRef, useState } from "react";
 import styles from "./TextEditor.module.css";
-import Markdown from "markdown-to-jsx";
+import Markdown, { MarkdownToJSX } from "markdown-to-jsx";
 import { MarkdownLink } from "./overrides/MarkdownLink";
 import { MarkdownImage } from "./overrides/MarkdownImage";
 import SyntaxHighlighter from "react-syntax-highlighter";
@@ -8,7 +8,7 @@ import { MarkdownBlockquote } from "./overrides/MarkdownBlockquote";
 import { App, ClickAction, CODE_EXTENSIONS, Divider, DropdownAction, HeaderMenu, ModalsManager, useAsyncEffect, useSystemManager, useVirtualRoot, useWindowsManager, VirtualFile, WindowProps, WindowsManager } from "@prozilla-os/core";
 import { DEFAULT_ZOOM, EXTENSION_TO_LANGUAGE, ZOOM_FACTOR } from "../constants/textEditor.const";
 
-const OVERRIDES = {
+const OVERRIDES: MarkdownToJSX.Overrides = {
 	a: MarkdownLink,
 	img: MarkdownImage,
 	blockquote: MarkdownBlockquote,
