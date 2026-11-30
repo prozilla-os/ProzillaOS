@@ -117,7 +117,7 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		if (!isText)
 			return this.source;
 
-		return await this.getRoot().readSource(this.source);
+		return await this.requireRoot().readSource(this.source);
 	}
 
 	override isFile(): this is VirtualFile {
@@ -131,7 +131,7 @@ export class VirtualFile extends VirtualBase<VirtualFileEvents> {
 		if (this.iconUrl != null)
 			return this.iconUrl;
 
-		const { skin, appsConfig } = this.getRoot().systemManager;
+		const { skin, appsConfig } = this.requireRoot().systemManager;
 
 		if (this.source != null) {
 			if (this.extension != null) {

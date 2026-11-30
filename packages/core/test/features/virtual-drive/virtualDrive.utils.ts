@@ -1,4 +1,4 @@
-import { VirtualBase, VirtualFile, VirtualFolder, VirtualRoot } from "../../../src/features";
+import { LazyVirtualFolder, VirtualBase, VirtualFile, VirtualFolder, VirtualRoot } from "../../../src/features";
 
 export class MockVirtualFile extends VirtualFile {
 
@@ -6,10 +6,10 @@ export class MockVirtualFile extends VirtualFile {
 		super(name, extension);
 	}
 
-	// eslint-disable-next-line @typescript-eslint/require-await
 	override async commit(_root?: VirtualRoot) {
 		this.editedByUser = true;
 		this.emit(VirtualBase.COMMIT_EVENT);
+		return Promise.resolve(this);
 	}
 }
 
@@ -19,9 +19,30 @@ export class MockVirtualFolder extends VirtualFolder {
 		super(name, type);
 	}
 
-	// eslint-disable-next-line @typescript-eslint/require-await
 	override async commit(_root?: VirtualRoot) {
 		this.editedByUser = true;
 		this.emit(VirtualBase.COMMIT_EVENT);
+		return Promise.resolve(this);
+	}
+}
+
+export class MockLazyVirtualFolder extends LazyVirtualFolder {
+
+	constructor(name: string, type?: number) {
+		super(name, type);
+	}
+
+	override async commit(_root?: VirtualRoot) {
+		this.editedByUser = true;
+		this.emit(VirtualBase.COMMIT_EVENT);
+		return Promise.resolve(this);
+	}
+
+	public override loadFiles(): VirtualFile[] {
+		return [];
+	}
+
+	public override loadFolders(): VirtualFolder[] {
+		return [];
 	}
 }

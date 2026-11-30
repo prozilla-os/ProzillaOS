@@ -47,7 +47,7 @@ export class VirtualFolderLink extends VirtualFolder {
 		if (this.isValid() && this.linkedFolder?.iconUrl)
 			return this.linkedFolder.iconUrl;
 
-		const { skin } = this.getRoot().systemManager;
+		const { skin } = this.requireRoot().systemManager;
 		return skin.folderIcons.link ?? skin.folderIcons.generic;
 	}
 

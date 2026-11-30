@@ -67,7 +67,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 			return commit ? Promise.resolve(this) : this;
 
 		if (this.isFile() || this.isFolder()) {
-			const root = this.getRoot();
+			const root = this.requireRoot();
 
 			if (this.alias != null)
 				root.removeShortcut(this.alias);
@@ -115,7 +115,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 
 	getIconUrl(): string {
 		if (this.isDeleted) {
-			const systemManager = this.parent?.getRoot().systemManager;
+			const systemManager = this.parent?.requireRoot().systemManager;
 
 			if (!systemManager)
 				return "";
@@ -127,7 +127,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		if (this.linkedFile?.iconUrl != null) return this.linkedFile.iconUrl;
 		if (this.linkedFolder?.iconUrl != null) return this.linkedFolder.iconUrl;
 
-		const { skin } = this.getRoot().systemManager;
+		const { skin } = this.requireRoot().systemManager;
 
 		return skin.fileIcons.generic;
 	}
@@ -152,7 +152,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 			await parent.remove(this);
 		this.isDeleted = true;
 		
-		const root = parent.getRoot();
+		const root = parent.requireRoot();
 		if (this.alias)
 			root.removeShortcut(this.alias);
 
@@ -164,7 +164,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 			if (this.isDeleted)
 				return this;
 
-			root = this.getRoot();
+			root = this.requireRoot();
 		}
 
 		if (root.loadedDefaultData)
@@ -176,10 +176,8 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 	}
 
 	protected markAsEdited(): void {
-		try {
-			if (this.getRoot().loadedDefaultData)
-				this.editedByUser = true;
-		} catch { /* ignored */ }
+		if (this.getRoot()?.loadedDefaultData)
+			this.editedByUser = true;
 	}
 
 	/**
@@ -221,7 +219,7 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 		if (this.isDeleted)
 			return false;
 
-		const isProtected = this.isProtected && this.getRoot().loadedDefaultData;
+		const isProtected = this.isProtected && this.requireRoot().loadedDefaultData;
 
 		if (!isProtected && this.parent != null) {
 			return this.parent.canBeEdited;
@@ -233,14 +231,18 @@ export class VirtualBase<E extends VirtualBaseEvents = VirtualBaseEvents> extend
 	/**
 	 * Returns the root folder.
 	 */
-	getRoot(): VirtualRoot {
-		const root = this.root ?? this.parent?.getRoot();
-
-		if (root == null) {
+	requireRoot(): VirtualRoot {
+		const root = this.getRoot();
+		if (root == null)
 			throw new Error("Root not found");
-		}
-
 		return root;
+	}
+
+	/**
+	 * Returns the root folder.
+	 */
+	getRoot(): VirtualRoot | null {
+		return this.root ?? this.parent?.getRoot() ?? null;
 	}
 
 	isFile(): this is VirtualFile {

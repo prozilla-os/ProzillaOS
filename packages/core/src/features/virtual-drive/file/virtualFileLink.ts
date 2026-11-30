@@ -114,7 +114,7 @@ export class VirtualFileLink extends VirtualFile {
 	}
 
 	override getIconUrl(...args: Parameters<VirtualFile["getIconUrl"]>): ReturnType<VirtualFile["getIconUrl"]>  {
-		const { skin } = this.getRoot().systemManager;
+		const { skin } = this.requireRoot().systemManager;
 		const defaultIconUrl = skin.fileIcons.generic;
 
 		if (this.isValid()) {

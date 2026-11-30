@@ -212,7 +212,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 			removeFromArray(child, this.subFolders);
 		}
 
-		await child.commit(this.getRoot());
+		await child.commit(this.requireRoot());
 		this.emit(VirtualBase.COMMIT_EVENT);
 		return this;
 	}
@@ -227,12 +227,13 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 	async navigate(relativePath: string, createIfMissing = false): Promise<VirtualFile | VirtualFolder | null> {
 		const segments = relativePath.split("/");
 		let currentDirectory: VirtualFile | VirtualFolder | null = this satisfies VirtualFolder;
+		const root = this.getRoot();
 
 		const getDirectory = async (name: string, isFirst: boolean, isLast: boolean) => {
 			if (isFirst && name === "") {
-				return this.getRoot();
-			} else if (isFirst && Object.keys(this.getRoot().shortcuts).includes(name)) {
-				return this.getRoot().shortcuts[name];
+				return root;
+			} else if (isFirst && root && Object.keys(root.shortcuts).includes(name)) {
+				return root.shortcuts[name];
 			} else if (name === ".") {
 				return currentDirectory;
 			} else if (name === "..") {
@@ -298,7 +299,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		if (this.isDeleted)
 			return;
 
-		const { appsConfig } = this.getRoot().systemManager;
+		const { appsConfig } = this.requireRoot().systemManager;
 		const fileExplorer = appsConfig.getAppByRole(AppsConfig.APP_ROLES.fileExplorer);
 		if (fileExplorer != null)
 			return windowsManager.open(fileExplorer.id, { path: this.path });
@@ -371,7 +372,7 @@ export class VirtualFolder<E extends VirtualBaseEvents = VirtualBaseEvents> exte
 		if (this.iconUrl != null)
 			return this.iconUrl;
 		
-		const { skin } = this.getRoot().systemManager;
+		const { skin } = this.requireRoot().systemManager;
 		return skin.folderIcons.generic;
 	}
 
