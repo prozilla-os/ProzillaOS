@@ -85,6 +85,9 @@ export class ExecutableResolver {
 	 * @returns A promise that resolves when all builtins have finished loading.
 	 */
 	public static async loadBuiltins() {
+		if (this.loadingTask)
+			return this.loadingTask;
+
 		this.builtins = [];
 
 		const promises = Object.entries(modules).map(async ([_path, loadModule]) => {
