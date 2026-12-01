@@ -9,6 +9,7 @@ export const compgen = new Command()
 	.setRequireOptions(true)
 	.setExecute(async function(_args, { options, stdout }) {
 		if (options.includes("c")) {
-			await Shell.printLn(stdout, ExecutableResolver.builtins.map((command) => command.name).sort().join("\n"));
+			const builtins = await ExecutableResolver.getBuiltins();
+			await Shell.printLn(stdout, builtins.map((command) => command.name).sort().join("\n"));
 		}
 	});

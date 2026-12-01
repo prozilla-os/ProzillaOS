@@ -25,14 +25,13 @@ export class TerminalApp extends App<TerminalProps> {
 		});
 	}
 
-	addCommands(commands: Command[]) {
-		commands.forEach((command) => this.addCommand(command));
-		return this;
+	async addCommands(commands: Command[]) {
+		return await Promise.all(commands.map(async (command) => await this.addCommand(command)))
+			.then(() => this);
 	}
 
-
-	addCommand(command: Command) {
-		ExecutableResolver.builtins.push(command);
+	async addCommand(command: Command) {
+		await ExecutableResolver.addBuiltin(command);
 		return this;
 	}
 

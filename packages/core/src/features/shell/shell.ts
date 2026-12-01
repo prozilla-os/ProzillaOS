@@ -1,7 +1,7 @@
 import { proxy, ref } from "valtio";
 import { Stream, StreamSignal } from "./streams/stream";
 import { ExecutableResolver } from "./executableResolver";
-import { ANSI, Ansi, clamp, getLongestCommonPrefix, removeDuplicatesFromArray, Vector2 } from "@prozilla-os/shared";
+import { ANSI, Ansi, clamp, getLongestCommonPrefix, Thunk, removeDuplicatesFromArray, Vector2 } from "@prozilla-os/shared";
 import { EXIT_CODE, HOSTNAME, USERNAME } from "../../constants/shell.const";
 import { App } from "../apps/app";
 import { VirtualFolder, VirtualRoot } from "../virtual-drive";
@@ -155,8 +155,14 @@ export class Shell {
 	env: ShellEnvironment;
 	/** The logic handler for parsing and executing command strings. */
 	interpreter: ShellInterpreter;
-	#initializationTask: Promise<void> | null = null;
-	#hasStartedInitializing = false;
+	#initThunk = new Thunk(async () => {
+		await this.loadPoshrc();
+		if (this.env.isExiting) {
+			this.kill();
+			return;
+		}
+		await this.updatePrompt();
+	});
 
 	static readonly NAME = "posh";
 
@@ -255,24 +261,9 @@ export class Shell {
 	 * Initializes this shell.
 	 */
 	public async init() {
-		if (this.#hasStartedInitializing)
+		if (this.#initThunk.isBusy)
 			return;
-
-		this.#hasStartedInitializing = true;
-
-		if (this.#initializationTask)
-			return await this.#initializationTask;
-
-		this.#initializationTask = (async () => {
-			await this.loadPoshrc();
-			if (this.env.isExiting) {
-				this.kill();
-				return;
-			}
-			await this.updatePrompt();
-
-			this.#initializationTask = null;
-		})();
+		await this.#initThunk.resolve();
 	}
 
 	public async loadPoshrc() {
@@ -580,7 +571,7 @@ export class Shell {
 		let completions: string[] = [];
 		if (isFirstWord && !lastWord.includes("/")) {
 			const names = [
-				...ExecutableResolver.builtins.map((command) => command.name),
+				...(await ExecutableResolver.getBuiltins()).map((command) => command.name),
 				...this.env.aliases.keys(),
 			];
 			completions = removeDuplicatesFromArray(names).filter((name) => name.startsWith(lastWord));

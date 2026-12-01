@@ -3,18 +3,20 @@ import { join, resolve } from "node:path";
 import { MountedFile } from "./mountedFile";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { moveOnDisk } from "./mount.utils";
-
-interface Entry {
-	name: string;
-	isDirectory: boolean;
-}
-
-const collator = new Intl.Collator();
+import { Thunk } from "@prozilla-os/shared";
 
 export class MountedFolder extends LazyVirtualFolder {
 	public readOnly: boolean = false;
 	private currentHostPath: string;
-	private entries?: Promise<Entry[]>;
+	private entriesThunk = new Thunk(async () => {
+		const entries = await readdir(this.currentHostPath, { withFileTypes: true });
+
+		return entries.filter((dirent) => dirent.isDirectory() || dirent.isFile())
+			.map((dirent) => ({ name: dirent.name, isDirectory: dirent.isDirectory() }))
+			.sort((a, b) => MountedFolder.collator.compare(a.name, b.name));
+	});
+
+	private static collator = new Intl.Collator();
 
 	public constructor(name: string, hostPath: string) {
 		super(name);
@@ -38,27 +40,10 @@ export class MountedFolder extends LazyVirtualFolder {
 		}
 	}
 
-	private load() {
-		this.entries ??= readdir(this.currentHostPath, { withFileTypes: true })
-			.then((dirents) => dirents
-				.filter((dirent) => dirent.isDirectory() || dirent.isFile())
-				.map((dirent) => ({
-					name: dirent.name,
-					isDirectory: dirent.isDirectory(),
-				}))
-				.sort((a, b) => collator.compare(a.name, b.name)))
-			.catch((error: unknown): Entry[] => {
-				console.error(`Error while reading directory "${this.currentHostPath}"\n`, error);
-				return [];
-			});
-
-		return this.entries;
-	}
-
 	protected override async loadFiles() {
 		const files: VirtualFile[] = [];
 
-		for (const entry of await this.load()) {
+		for (const entry of await this.entriesThunk.resolve()) {
 			if (entry.isDirectory)
 				continue;
 
@@ -77,7 +62,7 @@ export class MountedFolder extends LazyVirtualFolder {
 	protected override async loadFolders() {
 		const folders: VirtualFolder[] = [];
 
-		for (const entry of await this.load()) {
+		for (const entry of await this.entriesThunk.resolve()) {
 			if (entry.isDirectory) {
 				const folder = new MountedFolder(entry.name, join(this.currentHostPath, entry.name));
 				folder.parent = this;
@@ -90,7 +75,7 @@ export class MountedFolder extends LazyVirtualFolder {
 
 	public override invalidate() {
 		super.invalidate();
-		this.entries = undefined;
+		this.entriesThunk.invalidate();
 	}
 
 	public override async createFile(...args: Parameters<VirtualFolder["createFile"]>) {

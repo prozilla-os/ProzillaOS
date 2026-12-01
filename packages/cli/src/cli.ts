@@ -19,8 +19,7 @@ function error(message: string): never {
 	process.exit(1);
 }
 
-await ExecutableResolver.loadBuiltins();
-const posh = ExecutableResolver.getBuiltin("posh");
+const posh = await ExecutableResolver.getBuiltin("posh");
 if (!posh)
 	error("Failed to resolve executable");
 

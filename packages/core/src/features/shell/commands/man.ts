@@ -22,7 +22,8 @@ export const man = new Command()
 	.setExecute(async function(this: Command, args, { options, stdout, stderr }) {
 		// Search function
 		if (options.includes("k")) {
-			const commands = ExecutableResolver.builtins.filter((builtin) => builtin.name.match(args[0].toLowerCase()));
+			const builtins = await ExecutableResolver.getBuiltins();
+			const commands = builtins.filter((builtin) => builtin.name.match(args[0].toLowerCase()));
 			const output = commands.map((command) => {
 				if (command.manual?.purpose) {
 					return `${command.name} - ${command.manual.purpose}`;
@@ -36,7 +37,7 @@ export const man = new Command()
 		}
 
 		const commandName = args[0].toLowerCase();
-		const command = ExecutableResolver.getBuiltin(commandName);
+		const command = await ExecutableResolver.getBuiltin(commandName);
 
 		if (!command)
 			return Shell.writeError(stderr, this.name, `${commandName}: Command not found`);

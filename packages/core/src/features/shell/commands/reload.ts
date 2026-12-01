@@ -6,5 +6,5 @@ export const reload = new Command()
 		purpose: "Reload the terminal",
 	})
 	.setExecute(async function() {
-		await ExecutableResolver.loadBuiltins();
+		await ExecutableResolver.reload();
 	});

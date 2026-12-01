@@ -1,4 +1,4 @@
-import { Result } from "@prozilla-os/shared";
+import { Thunk, Result } from "@prozilla-os/shared";
 import { VirtualFile, VirtualFolder } from "../virtual-drive";
 import { Command } from "./command";
 import { ShellEnvironment } from "./shellEnvironment";
@@ -18,8 +18,22 @@ export type ExecutableResolutionResult = Result<Executable, string>;
 type ExecutableResolutionAsyncResult = Result.Async<Executable, string>;
 
 export class ExecutableResolver {
-	static builtins: Command[] = [];
-	private static loadingTask: Promise<void> | null = null;
+	private static builtins: Command[] = [];
+	private static builtinsThunk = new Thunk(async () => {
+		const commands = await Promise.all(Object.values(modules).map(async (loadModule) => {
+			const entries = await loadModule() as Record<string, Command>;
+			const commandName = Object.keys(entries)[0];
+			const command = entries[commandName] as Command | undefined;
+
+			if (command !== undefined && !command.name)
+				command.setName(commandName.toLowerCase());
+
+			return command ?? null;
+		}));
+
+		this.builtins = commands.filter((command) => command != null);
+		return this.builtins;
+	});
 
 	static readonly NOT_FOUND_ERROR = "Command not found";
 	static readonly IS_DIRECTORY_ERROR = "Is a directory";
@@ -31,14 +45,11 @@ export class ExecutableResolver {
 	 * @param workingDirectory - The directory to search in.
 	 */
 	public static async resolve(name: string, env: ShellEnvironment, workingDirectory: VirtualFolder): Promise<ExecutableResolutionResult> {
-		if (this.loadingTask)
-			await this.loadingTask;
-
 		if (name.includes("/"))
 			return await this.resolvePath(name, workingDirectory);
 
 		return await Result.nonNullOrElseAsync(
-			this.getBuiltin(name),
+			await this.getBuiltin(name),
 			() => this.resolveFromPathVariable(name, env, workingDirectory)
 		);
 	}
@@ -76,41 +87,22 @@ export class ExecutableResolver {
 	 * @param name - The name of the builtin.
 	 * @returns The builtin with the given name, or `null` if there is none.
 	 */
-	public static getBuiltin(name: string): Command | null {
-		return this.builtins.find((command) => command.matches(name)) ?? null;
+	public static async getBuiltin(name: string, predicate = (command: Command) => command.matches(name)): Promise<Command | null> {
+		const builtins = await this.getBuiltins();
+		return builtins.find(predicate) ?? null;
 	}
 
-	/**
-	 * Loads all builtins.
-	 * @returns A promise that resolves when all builtins have finished loading.
-	 */
-	public static async loadBuiltins() {
-		if (this.loadingTask)
-			return this.loadingTask;
+	public static async reload() {
+		this.builtinsThunk.invalidate();
+		await this.getBuiltins();
+	}
 
-		this.builtins = [];
+	public static async addBuiltin(command: Command) {
+		await this.getBuiltins();
+		this.builtins.push(command);
+	}
 
-		const promises = Object.entries(modules).map(async ([_path, loadModule]) => {
-			const commandModule = await loadModule();
-			const commandEntries = commandModule as Record<string, Command>;
-			const commandName = Object.keys(commandEntries)[0];
-			const command = commandEntries[commandName];
-
-			// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-			if (command !== undefined) {
-				if (!command.name)
-					command.setName(commandName.toLowerCase());
-
-				this.builtins.push(command);
-			}
-		});
-
-		this.loadingTask = Promise.all(promises).then(() => {
-			this.loadingTask = null;
-		});
-
-		return this.loadingTask;
+	public static async getBuiltins() {
+		return await this.builtinsThunk.resolve();
 	}
 }
-
-void ExecutableResolver.loadBuiltins();
